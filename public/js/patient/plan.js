@@ -1,192 +1,497 @@
 import { h, t, tx, bar, fmtDate, modal } from '/js/core.js';
-import { counted, dueOn } from '/js/routine.js';
-import { S, recs, sees, diagnoses, upcoming, now, add, dow, plan, treatments, progress, marked, mark, itemOf, between, nameOf, act, list, send } from './state.js';
-import { head, card, title, empty, cols, gauge, icon, fold, calmly, ask, area, urgent, num } from './ui.js';
-import { areaName, planState, shortDate, moment, MOMENTS } from './words.js';
+import { counted } from '/js/routine.js';
+import { S, recs, sees, upcoming, past, now, dow, plan, treatments, progress, marked, mark, itemOf, between, nameOf, act, list, send } from './state.js';
+import { head, card, title, empty, gauge, icon, fold, calmly, ask, area, urgent, num, live, sectionLabel, weekDaysOf, briefText } from './ui.js';
+import { areaName, planState, shortDate, longDate, moment, MOMENTS } from './words.js';
+import { currentPhaseIndex } from './today.js';
 
-const collapsed = new Set();
-const AREAS = ['aesthetic', 'regenerative', 'dermocosmetic', 'biohacking', 'other'];
-const span = (a, b, said) => (a && b ? `${shortDate(a)} – ${shortDate(b)}` : [a && t('since ', 'desde el ') + shortDate(a), b ? t('until ', 'hasta el ') + shortDate(b) : said].filter(Boolean).join(' · ') || t('dates pending', 'fechas pendientes'));
+const AREAS = ['aesthetic', 'regenerative', 'biohacking', 'dermocosmetic', 'other'];
+let selectedPhase = null, openArea = null, openHomeGroup = null, planPid = null;
 
-function phases(p) {
-  const items = p.phases || [];
+const span = (a, b, said) => (a && b
+  ? `${shortDate(a)} – ${shortDate(b)}`
+  : [a && t('since ', 'desde el ') + shortDate(a), b ? t('until ', 'hasta el ') + shortDate(b) : said].filter(Boolean).join(' · ') || t('dates pending', 'fechas pendientes'));
+
+const sessionsLabel = n => (n === 1 ? t('1 session', '1 sesión') : t(`${n} sessions`, `${n} sesiones`));
+
+export const fact = (label, text, none) => h('div', {},
+  h('p', { class: 'label' }, label),
+  ...(list(text).length ? list(text) : [none]).filter(Boolean).map(x => h('p', {}, x)));
+
+/* A. RESUMEN PRINCIPAL */
+function overview(p, go) {
+  if (!p && !go) return null;
+  const phIdx = currentPhaseIndex(p);
+  const activePhase = phIdx >= 0 ? p?.phases?.[phIdx] : null;
+  const startMonth = p?.start ? fmtDate(p.start, { month: 'short' }).replace('.', '') : '';
+  const endMonth = p?.end ? fmtDate(p.end, { month: 'short' }).replace('.', '') : '';
+
+  let weekStat = null;
+  if (p?.start && p?.end) {
+    const allWeeks = Math.max(1, Math.ceil((between(p.start, p.end) + 1) / 7));
+    const curWeek = Math.max(1, Math.min(allWeeks, Math.ceil((between(p.start, now()) + 1) / 7)));
+    if (between(p.start, now()) >= 0) weekStat = [`${curWeek}/${allWeeks}`, t('weeks', 'semanas')];
+  } else if (p?.months) {
+    weekStat = [t(`${p.months} mo`, `${p.months} meses`), t('duration', 'duración')];
+  }
+
+  let closeText = '';
+  if (p?.end) closeText = fmtDate(p.end, { month: 'short', year: 'numeric' });
+  else if (tx(p?.ends_label)) closeText = tx(p.ends_label).replace(/^(termina en |ends (in )?|terminó en |ended )/i, '').trim();
+
+  const stats = [
+    go?.total ? [`${go.done}/${go.total}`, t('sessions', 'sesiones')] : null,
+    weekStat,
+    closeText ? [closeText, t('closing', 'cierre')] : (p?.state ? [planState(p.state), t('status', 'estado')] : null),
+  ].filter(Boolean);
+
+  let summaryLine = '';
+  if (go?.total) {
+    const pending = Math.max(0, go.total - go.done);
+    summaryLine = pending === 0
+      ? t('You have completed your clinic sessions in this plan.', 'Completaste tus sesiones en clínica de este plan.')
+      : pending === 1
+        ? t(`You have 1 clinic session remaining.`, `Te falta 1 sesión en clínica.`)
+        : t(`You have ${pending} clinic sessions remaining.`, `Te faltan ${pending} sesiones en clínica.`);
+    if (weekStat && p?.start && p?.end && between(p.start, now()) >= 0) {
+      summaryLine = t(`Week ${weekStat[0].split('/')[0]} of ${weekStat[0].split('/')[1]}. `, `Vas en la semana ${weekStat[0].split('/')[0]} de ${weekStat[0].split('/')[1]}. `) + summaryLine;
+    }
+  } else if (p && treatments().some(x => +x.sessions)) {
+    summaryLine = t('Your team will confirm your completed clinic sessions.', 'Tu equipo confirmará tus sesiones realizadas en clínica.');
+  }
+
+  const objectives = p?.objectives || [];
+  const hasHowItWorks = !!(tx(activePhase?.focus) || objectives.length || p?.phases?.length);
+
+  return card('plan-hero stack',
+    go && h('p', { class: 'label hero-top-label' }, t('your progress', 'tu avance')),
+    go
+      ? gauge('plan', go.value, {
+          sub: t('of your Longevity Journey', 'de tu Longevity Journey'),
+          sparkles: true,
+          startLabel: startMonth,
+          endLabel: endMonth,
+        })
+      : h('div', { class: 'hero-no-gauge stack' },
+          h('p', { class: 'label' }, t('your progress', 'tu avance')),
+          h('p', { class: 'mid' }, p ? planState(p.state) : '')),
+    summaryLine && h('p', { class: 'hero-summary' }, summaryLine),
+    stats.length > 0 && h('dl', { class: 'hero-stats' }, stats.map(([val, lbl]) => h('div', {},
+      h('dt', { class: 'label' }, lbl),
+      h('dd', { class: 'num' }, val)))),
+    hasHowItWorks && h('details', { class: 'how-fold' },
+      h('summary', { class: 'chip how-btn' },
+        h('span', {}, t('How this phase works', 'Cómo funciona esta fase')),
+        icon('down')),
+      h('div', { class: 'how-body stack' },
+        activePhase && tx(activePhase.focus) && h('div', {},
+          h('p', { class: 'label' }, tx(activePhase.name) || t(`Phase ${phIdx + 1}`, `Fase ${phIdx + 1}`)),
+          h('p', {}, tx(activePhase.focus))),
+        !activePhase && p?.phases?.length > 0 && tx(p.phases[0].focus) && h('div', {},
+          h('p', { class: 'label' }, tx(p.phases[0].name) || t('Phase 1', 'Fase 1')),
+          h('p', {}, tx(p.phases[0].focus))),
+        objectives.length > 0 && h('div', {},
+          h('p', { class: 'label' }, t('Plan objectives', 'Objetivos del plan')),
+          h('ul', { class: 'prep' }, objectives.map(o => h('li', {}, tx(o))))))));
+}
+
+function openTreatmentModal(x, showVisit = true) {
+  const known = counted([x]), total = +x.sessions || 0, done = Math.min(+x.done || 0, total);
+  const next = showVisit && upcoming().find(a => tx(a.treatment) === tx(x.name));
+  modal(tx(x.name),
+    h('p', { class: 'label num' }, areaName(x.area) + ' · ' + (total
+      ? (known ? t(`${done} of ${total} sessions`, `${done} de ${total} sesiones`) : sessionsLabel(total) + ' · ' + t('progress to confirm', 'avance por confirmar'))
+      : t('sessions pending', 'sesiones por definir'))),
+    known && total > 0 && total <= 24 && h('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: total }, (_, i) => h('i', { class: i < done ? 'on' : null }))),
+    x.month != null && fact(t('schedule', 'programación'), typeof x.month === 'number' ? t('Month ', 'Mes ') + x.month : tx(x.month)),
+    fact(t('before', 'antes'), x.before, t('No special preparation noted.', 'Sin preparación especial anotada.')),
+    fact(t('after', 'después'), x.after, t('Your team will tell you at your visit.', 'Tu equipo te lo dice en tu cita.')),
+    x.with && fact(t('with', 'con'), x.with),
+    next && h('button', {
+      type: 'button', class: 'btn',
+      onclick: e => { e.currentTarget.closest('dialog')?.close(); S.go('visits', next.date); }
+    }, t('See my visit of ', 'Ver mi cita del ') + shortDate(next.date)));
+}
+
+function treatmentRow(x, showVisit = true) {
+  const known = counted([x]), total = +x.sessions || 0, done = Math.min(+x.done || 0, total);
+  const next = showVisit && upcoming().find(a => tx(a.treatment) === tx(x.name));
+  const lastDone = showVisit && past().find(a => a.state === 'done' && tx(a.treatment) === tx(x.name));
+  const subParts = [];
+  if (next) subParts.push(t('next: ', 'próxima: ') + shortDate(next.date));
+  else if (lastDone) subParts.push(shortDate(lastDone.date));
+  if (x.month != null) subParts.push(typeof x.month === 'number' ? t('Month ', 'Mes ') + x.month : tx(x.month));
+
+  let dotTone = 'wait', stateWord = t('pending', 'pendiente');
+  if (known && total > 0 && done >= total) { dotTone = 'done'; stateWord = t('done', 'hecho'); }
+  else if (known && done > 0) { dotTone = 'active'; stateWord = `${done}/${total}`; }
+  else if (total > 0) { dotTone = 'wait'; stateWord = known ? `0/${total}` : sessionsLabel(total); }
+
+  return h('li', { class: 'treat-item' },
+    h('button', { type: 'button', class: 'treat-btn', onclick: () => openTreatmentModal(x, showVisit) },
+      h('span', { class: 'grow' },
+        h('span', { class: 'block treat-name' }, tx(x.name), total > 0 && known && done < total ? ` · ${done} ${t('of', 'de')} ${total}` : ''),
+        subParts.length > 0 && h('span', { class: 'muted small block' }, subParts.join(' · '))),
+      h('span', { class: 'dot-state ' + dotTone }, stateWord)));
+}
+
+/* B. TU PLAN POR FASES + CATEGORÍAS DE TRATAMIENTOS */
+function phasesAndAreas(p) {
+  const phaseList = p?.phases || [];
+  const allTreat = treatments();
+  if (!phaseList.length && !allTreat.length) return null;
+
+  const curIdx = currentPhaseIndex(p);
+  if (selectedPhase === null || selectedPhase >= phaseList.length) {
+    selectedPhase = curIdx >= 0 ? curIdx : 0;
+  }
+
+  /* Check if treatments actually have explicit phase links in `month` (never assign when relation does not exist). */
+  const phaseTag = x => {
+    const m = String(tx(x.month) || '').match(/(?:fases?|phases?)\s+(\d(?:\s*(?:,|y|and|a|to|–|-)\s*\d)*)/i);
+    if (!m) return null;
+    const nums = m[1].match(/\d/g)?.map(Number) || [];
+    if (/\d\s*(?:a|to|–|-)\s*\d/i.test(m[1]) && nums.length >= 2) {
+      const r = []; for (let k = nums[0]; k <= nums.at(-1); k++) r.push(k - 1); return r;
+    }
+    return nums.map(n => n - 1);
+  };
+  const allLinkedToPhases = phaseList.length > 0 && allTreat.length > 0 && allTreat.every(x => phaseTag(x) !== null);
+
+  return live('stack plan-phases-block', up => {
+    const ph = phaseList[selectedPhase];
+    const visibleTreat = allLinkedToPhases
+      ? allTreat.filter(x => phaseTag(x)?.includes(selectedPhase))
+      : allTreat;
+    const used = AREAS.map(a => [a, visibleTreat.filter(x => (AREAS.includes(x.area) ? x.area : 'other') === a)]).filter(([, l]) => l.length);
+    if (openArea && !used.some(([a]) => a === openArea)) openArea = null;
+
+    const phaseMeta = ph && [
+      tx(ph.name) || t(`Phase ${selectedPhase + 1}`, `Fase ${selectedPhase + 1}`),
+      (ph.start || ph.end) && span(ph.start, ph.end),
+      selectedPhase === curIdx && t('you are here', 'vas aquí'),
+    ].filter(Boolean).join(' · ');
+
+    return [
+      sectionLabel(t('02 · your plan by phases', '02 · tu plan por fases')),
+      phaseList.length > 0 && h('div', { class: 'phase-pills', role: 'group', 'aria-label': t('Phases', 'Fases') },
+        phaseList.map((_, i) => h('button', {
+          type: 'button', class: 'phase-pill', 'data-k': 'phase-tab-' + i,
+          'aria-pressed': String(i === selectedPhase),
+          onclick: () => { selectedPhase = i; openArea = null; up(); }
+        }, t(`phase ${i + 1}`, `fase ${i + 1}`)))),
+      ph && h('div', { class: 'phase-caption stack' },
+        h('p', { class: 'phase-meta' }, icon('cal'), h('span', {}, phaseMeta)),
+        tx(ph.focus) && h('p', { class: 'muted small phase-focus-line' }, tx(ph.focus))),
+      used.length > 0
+        ? h('ul', { class: 'area-grid' }, used.map(([a, l], idx) => {
+            const total = l.reduce((n, x) => n + (+x.sessions || 0), 0);
+            const done = l.reduce((n, x) => n + Math.min(+x.done || 0, +x.sessions || 0), 0);
+            const isOpen = openArea === a;
+            const hasCount = counted(l) && total > 0;
+            const countText = hasCount ? `${done}/${total}` : total ? sessionsLabel(total) : `${l.length}`;
+            return h('li', { class: 'card area-card' + (isOpen ? ' is-open' : ''), 'data-area': a },
+              h('button', {
+                type: 'button', class: 'area-head', 'data-k': 'area-' + a,
+                'aria-expanded': String(isOpen),
+                onclick: () => { openArea = isOpen ? null : a; up(); }
+              },
+                h('span', { class: 'area-title-row' },
+                  h('span', { class: 'area-idx num' }, String(idx + 1).padStart(2, '0')),
+                  h('span', { class: 'area-title' }, areaName(a)),
+                  h('span', { class: 'area-count num' }, countText),
+                  icon('down')),
+                hasCount && bar(done / total)),
+              isOpen && h('ul', { class: 'area-body rows' }, l.map(x => treatmentRow(x))));
+          }))
+        : !phaseList.length && card('', empty(t('Your team is preparing your treatments', 'Tu equipo está preparando tus tratamientos')))
+    ];
+  });
+}
+
+/* Classifies supplement records into Medication, Hormone, Supplement, Habit (Skincare has section D). */
+const MED_RE = /\b(trimetoprim|sulfametoxazol|esomeprazol|omeprazol|pantoprazol|amoxicilina|claritromicina|rifaximina|metronidazol|nitazoxanida|mounjaro|tirzepatida|semaglutida|ozempic|rybelsus|metformina|levotiroxina|rosuvastatina|atorvastatina)\b/i;
+const HORM_RE = /\b(dhea(?:-s|\s+sr)?|progesterona|estradiol|testosterona|pregnenolona)\b/i;
+
+function classifyHomeItem(x) {
+  if (x.type === 'skincare') return 'skincare';
+  if (x.type === 'habit') return 'habit';
+  const rawName = [x.name?.es, x.name?.en, typeof x.name === 'string' ? x.name : ''].filter(Boolean).join(' ');
+  if (MED_RE.test(rawName)) return 'medication';
+  if (HORM_RE.test(rawName)) return 'hormone';
+  return 'supplement';
+}
+
+/* C. TU SEMANA EN CASA */
+const DAY_SHORT_ES = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
+const DAY_SHORT_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const HOME_LIMIT = 5;
+
+function peptideDetailBlock(x) {
+  const both = typeof x.indicated === 'number' && typeof x.applied === 'number';
+  const left = both ? Math.max(0, x.indicated - x.applied) : null;
+  const mine = recs('log').filter(l => l.done && l.item === itemOf(x)).length;
+  const isMarked = marked(itemOf(x));
+  const react = recs('reaction').filter(r => r.peptide === nameOf(x)).at(-1);
+  const active = (!x.end || x.end >= now()) && (!x.start || x.start <= now());
+  const facts = [
+    [t('indicated', 'indicados'), x.indicated],
+    [t('applied', 'aplicados'), x.applied],
+    [t('delivered', 'entregados'), x.delivered],
+    [t('pending', 'pendientes'), left],
+  ].filter(([, v]) => v !== null && v !== undefined && v !== '');
+
+  return h('div', { class: 'home-detail stack' },
+    tx(x.scheme) && h('p', {}, tx(x.scheme)),
+    (x.start || x.end) && h('p', { class: 'muted small' }, span(x.start, x.end)),
+    facts.length > 0 && h('dl', { class: 'four compact-four' }, facts.map(([k, v]) => h('div', {},
+      h('dt', { class: 'label' }, k),
+      h('dd', { class: 'num' }, num(v))))),
+    x.next_delivery && h('p', { class: 'muted small' }, t('Next delivery: ', 'Próxima entrega: ') + fmtDate(x.next_delivery)),
+    list(x.how_to).length > 0 && h('div', { class: 'stack tight-stack' },
+      h('p', { class: 'label' }, t('Instructions & precautions', 'Instrucciones y precauciones')),
+      ...list(x.how_to).flatMap(y => y.split('\n')).filter(Boolean).map(y => h('p', { class: 'muted small' }, y))),
+    mine > 0 && h('p', { class: 'muted small' }, t(`${mine} marked by you`, `${mine} marcadas por ti`) + (isMarked ? ' · ' + t('today is marked', 'hoy marcada') : '')),
+    react && h('p', { class: 'muted small' }, t('Reaction reported. Your team can see it.', 'Reacción reportada. Tu equipo ya la puede ver.')),
+    h('div', { class: 'actions compact-actions' },
+      active && h('button', {
+        type: 'button', class: isMarked ? 'btn2' : 'btn', 'data-k': 'pm-' + x.id,
+        onclick: e => act(e.currentTarget, () => mark(itemOf(x), !isMarked), isMarked ? t('Mark removed', 'Marca quitada') : t('Application marked', 'Aplicación marcada'))
+      }, isMarked ? t('Undo mark', 'Quitar marca') : t('Mark application', 'Marcar aplicación')),
+      h('button', {
+        type: 'button', class: 'btn2',
+        onclick: () => modal(tx(x.name) + ' · ' + t('how to apply', 'cómo se aplica'),
+          ...(list(x.how_to).length ? list(x.how_to).flatMap(y => y.split('\n')).filter(Boolean).map(y => h('p', {}, y)) : [h('p', {}, t('Ask your team before applying.', 'Pregunta a tu equipo antes de aplicarlo.'))]),
+          urgent())
+      }, t('How to apply', 'Cómo se aplica')),
+      h('button', {
+        type: 'button', class: 'btn2',
+        onclick: () => ask(t('Report a reaction', 'Reportar una reacción'), tx(x.name),
+          [area('text', t('What did you feel, and since when?', '¿Qué sentiste y desde cuándo?')), urgent()],
+          t('Send to my team', 'Enviar a mi equipo'),
+          f => send('reaction', { text: f.text, peptide: nameOf(x) }),
+          t('Your team has it', 'Tu equipo ya lo tiene'))
+      }, t('I had a reaction', 'Tuve una reacción'))));
+}
+
+function suppDetailBlock(x) {
+  return h('div', { class: 'home-detail stack' },
+    (tx(x.dose) || x.time) && h('p', {}, [tx(x.dose), x.time && moment(x.time)].filter(Boolean).join(' · ')),
+    tx(x.why) && h('p', { class: 'muted' }, tx(x.why)),
+    (x.start || x.end) && h('p', { class: 'muted small' }, [x.start && t('From ', 'Desde ') + fmtDate(x.start), x.end && t('until ', 'hasta ') + fmtDate(x.end)].filter(Boolean).join(' · ')));
+}
+
+function weekSection() {
+  const peps = sees('peptides') ? recs('peptide').filter(x => !x.end || x.end >= now()) : [];
+  const allSupps = sees('routine') ? recs('supplement').filter(x => !x.end || x.end >= now()).sort((a, b) => MOMENTS.indexOf(a.time) - MOMENTS.indexOf(b.time)) : [];
+  const buckets = {
+    peptide: peps,
+    supplement: allSupps.filter(x => classifyHomeItem(x) === 'supplement'),
+    medication: allSupps.filter(x => classifyHomeItem(x) === 'medication'),
+    hormone: allSupps.filter(x => classifyHomeItem(x) === 'hormone'),
+    habit: allSupps.filter(x => classifyHomeItem(x) === 'habit'),
+  };
+  const GROUPS = [
+    ['peptide', t('Peptides', 'Péptidos')],
+    ['supplement', t('Supplements', 'Suplementos')],
+    ['medication', t('Medications', 'Medicamentos')],
+    ['hormone', t('Hormones', 'Hormonas')],
+    ['habit', t('Habits', 'Hábitos')],
+  ].filter(([k]) => buckets[k].length > 0);
+
+  if (!GROUPS.length) return null;
+  if (!openHomeGroup || !GROUPS.some(([k]) => k === openHomeGroup)) openHomeGroup = GROUPS[0][0];
+
+  const todayIdx = dow(now());
+  const dayLabels = t('en', 'es') === 'es' ? DAY_SHORT_ES : DAY_SHORT_EN;
+  const expandedItems = new Map();
+  const expandedLists = new Set();
+
+  return live('stack home-week-block', up => [
+    sectionLabel(t('03 · your week at home', '03 · tu semana en casa')),
+    ...GROUPS.map(([key, groupName]) => {
+      const items = buckets[key];
+      const isOpen = openHomeGroup === key;
+      const showAll = expandedLists.has(key);
+      const visible = showAll || items.length <= HOME_LIMIT ? items : items.slice(0, HOME_LIMIT);
+      const activeItem = expandedItems.get(key) || null;
+
+      return card('week-group' + (isOpen ? ' is-open' : ''),
+        h('button', {
+          type: 'button', class: 'week-group-head', 'data-k': 'wg-' + key,
+          'aria-expanded': String(isOpen),
+          onclick: () => { openHomeGroup = isOpen ? '__none__' : key; up(); }
+        },
+          h('span', { class: 'week-group-title' }, groupName),
+          h('span', { class: 'week-group-count num muted' }, String(items.length)),
+          icon('down')),
+        isOpen && h('div', { class: 'week-table' },
+          h('div', { class: 'week-head-row' },
+            h('span', { class: 'label' }, t('what · dose & schedule', 'qué · dosis y horario')),
+            h('span', { class: 'week-days-head', 'aria-hidden': 'true' },
+              dayLabels.map((lbl, idx) => h('span', { class: idx === todayIdx ? 'is-today' : null }, lbl))),
+            h('span', { class: 'week-chevron-spacer' })),
+          h('ul', { class: 'week-rows' }, visible.map(x => {
+            const id = x.id || tx(x.name);
+            const rowOpen = activeItem === id;
+            const { days } = weekDaysOf(x);
+            const subLine = key === 'peptide'
+              ? briefText(x.scheme, 64)
+              : briefText([tx(x.dose), x.time && moment(x.time)].filter(Boolean).join(' · '), 64);
+
+            return h('li', { class: 'week-row' + (rowOpen ? ' is-open' : '') },
+              h('button', {
+                type: 'button', class: 'week-row-btn', 'data-k': 'wr-' + key + '-' + id,
+                'aria-expanded': String(rowOpen),
+                onclick: () => { expandedItems.set(key, rowOpen ? null : id); up(); }
+              },
+                h('span', { class: 'week-item-main' },
+                  h('span', { class: 'week-item-name' }, tx(x.name)),
+                  subLine && h('span', { class: 'week-item-sub muted' }, subLine)),
+                h('span', {
+                  class: 'week-dots', role: 'img',
+                  'aria-label': days.length ? days.map(d => dayLabels[d]).join(', ') : t('as indicated', 'según indicación')
+                }, dayLabels.map((_, idx) => h('span', { class: 'week-cell' + (idx === todayIdx ? ' is-today' : ''), 'aria-hidden': 'true' },
+                  h('i', { class: days.includes(idx) ? 'on' : 'off' })))),
+                icon('down')),
+              rowOpen && (key === 'peptide' ? peptideDetailBlock(x) : suppDetailBlock(x)));
+          })),
+          items.length > HOME_LIMIT && h('div', { class: 'week-more-wrap' },
+            h('button', {
+              type: 'button', class: 'btn2 small-pill', 'data-k': 'wm-' + key,
+              onclick: () => { showAll ? expandedLists.delete(key) : expandedLists.add(key); up(); }
+            }, showAll ? t('Show less', 'Ver menos') : t(`See all (${items.length})`, `Ver todos (${items.length})`)))));
+    })
+  ]);
+}
+
+/* D. SKINCARE */
+function splitBrandName(fullName) {
+  const str = String(fullName || '').trim();
+  const m = str.match(/^([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9&.-]{1,18}(?:\s+[A-ZÁÉÍÓÚÑ]{2,14})?)\s+(.+)$/);
+  if (m && /[a-záéíóúñ]/.test(m[2])) return { brand: m[1], title: m[2] };
+  return { brand: '', title: str };
+}
+
+function skincareSection() {
+  if (!sees('routine')) return null;
+  const items = recs('supplement').filter(x => x.type === 'skincare' && (!x.end || x.end >= now()));
   if (!items.length) return null;
-  const current = items.findIndex(x => x.start && x.start <= now() && (!x.end || x.end >= now()));
-  return h('section', { class: 'stack phases' }, title(t('Plan phases', 'Fases del plan')),
-    h('ol', { class: 'phase-list' }, items.map((x, i) => {
-      const here = i === current;
-      return h('li', { class: 'card phase-body', 'aria-current': here ? 'step' : null },
-        h('p', { class: 'label' }, t('Phase ', 'Fase ') + (i + 1), here && t(' · You are here', ' · Estás aquí')),
-        tx(x.name) && h('h3', {}, tx(x.name)),
-        (x.start || x.end) && h('p', { class: 'muted' }, span(x.start, x.end)),
-        here && x.end && bar((between(x.start, now()) + 1) / (between(x.start, x.end) + 1)),
-        tx(x.focus) && h('p', {}, tx(x.focus)));
+
+  const morning = items.filter(x => x.time === 'morning');
+  const night = items.filter(x => x.time === 'night' || x.time === 'evening');
+  const untimed = items.filter(x => !x.time || (x.time !== 'morning' && x.time !== 'night' && x.time !== 'evening'));
+
+  const productCard = (x, idx) => {
+    const { brand, title: prodTitle } = splitBrandName(tx(x.name));
+    const brief = briefText(x.dose || x.why || '', 58);
+    return h('button', {
+      type: 'button', class: 'skin-card', 'data-k': 'skin-' + (x.id || idx),
+      onclick: () => modal(tx(x.name),
+        brand && fact(t('Brand', 'Marca'), brand),
+        tx(x.dose) && fact(t('How to apply', 'Aplicación'), x.dose),
+        x.time && fact(t('Time of day', 'Horario'), moment(x.time)),
+        tx(x.why) && fact(t('Purpose', 'Función'), x.why),
+        (x.start || x.end) && fact(t('Dates', 'Fechas'), span(x.start, x.end)))
+    },
+      h('span', { class: 'label num skin-step' }, t(`step ${idx + 1}`, `paso ${idx + 1}`)),
+      h('span', { class: 'skin-thumb', 'aria-hidden': 'true' }),
+      brand && h('span', { class: 'skin-brand' }, brand),
+      h('span', { class: 'skin-name' }, prodTitle),
+      brief && h('span', { class: 'skin-sub muted' }, brief));
+  };
+
+  return h('section', { class: 'stack skincare-block' },
+    sectionLabel(t('04 · your skincare routine', '04 · tu rutina de skincare')),
+    card('skincare-card stack',
+      untimed.length === items.length && h('div', { class: 'between skin-top-note' },
+        h('p', { class: 'muted small' }, t('Morning & night routine', 'Rutina de mañana y noche')),
+        h('span', { class: 'muted small' }, t('order to confirm with your team', 'orden por confirmar con tu equipo'))),
+      morning.length > 0 && h('div', { class: 'stack' },
+        h('p', { class: 'skin-moment' }, icon('morning'), h('span', {}, t('Morning', 'Mañana'))),
+        h('div', { class: 'skin-grid' }, morning.map(productCard))),
+      night.length > 0 && h('div', { class: 'stack' },
+        h('p', { class: 'skin-moment' }, icon('night'), h('span', {}, t('Night', 'Noche'))),
+        h('div', { class: 'skin-grid' }, night.map(productCard))),
+      untimed.length > 0 && h('div', { class: 'stack' },
+        (morning.length > 0 || night.length > 0) && h('p', { class: 'skin-moment' }, h('span', {}, t('Daily care', 'Cuidado diario'))),
+        h('div', { class: 'skin-grid' }, untimed.map(productCard)))));
+}
+
+/* E. PLANES ANTERIORES — single closed card at the end */
+function previousPlans(current) {
+  const others = recs('plan').filter(p => (!current || p.id !== current.id) && p.state !== 'cancelled');
+  if (!others.length) return null;
+  const allTreat = recs('treatment');
+  return fold(t('My previous Longevity Journeys', 'Mis Longevity Journeys anteriores'), others.length,
+    h('div', { class: 'stack prev-plans-list' }, others.map(p => {
+      const linked = allTreat.filter(x => x.plan && x.plan === p.key);
+      const heading = [...new Set([p.key, tx(p.name), planState(p.state)].filter(Boolean))].join(' · ');
+      return h('details', { class: 'prev-plan-item' },
+        h('summary', {},
+          h('span', { class: 'grow' },
+            h('span', { class: 'block lead' }, heading),
+            h('span', { class: 'muted small block' }, span(p.start, p.end, tx(p.ends_label)))),
+          icon('down')),
+        h('div', { class: 'stack prev-plan-body' },
+          p.months != null && fact(t('Duration', 'Duración'), t(`${p.months} months`, `${p.months} meses`)),
+          p.progress_reported != null && fact(t('Progress noted by your clinic', 'Avance anotado por tu clínica'), String(p.progress_reported)),
+          p.objectives?.length > 0 && fact(t('Objectives', 'Objetivos'), p.objectives),
+          p.phases?.length > 0 && h('div', { class: 'stack tight-stack' },
+            h('p', { class: 'label' }, t('Phases', 'Fases')),
+            h('ul', { class: 'rows' }, p.phases.map((ph, i) => h('li', { class: 'supp' },
+              h('p', { class: 'lead' }, [t(`Phase ${i + 1}`, `Fase ${i + 1}`), tx(ph.name)].filter(Boolean).join(' · ')),
+              (ph.start || ph.end) && h('p', { class: 'muted small' }, span(ph.start, ph.end)),
+              tx(ph.focus) && h('p', { class: 'muted small' }, tx(ph.focus)))))),
+          linked.length > 0 && h('div', { class: 'stack tight-stack' },
+            h('p', { class: 'label' }, t('Treatments', 'Tratamientos')),
+            h('ul', { class: 'rows' }, linked.map(x => treatmentRow(x, false))))));
     })));
 }
 
-const sessions = n => (n === 1 ? t('1 session', '1 sesión') : t(`${n} sessions`, `${n} sesiones`));
-function treatment(x, showVisit = true) {
-  const known = counted([x]), total = +x.sessions || 0, done = Math.min(+x.done || 0, total), next = showVisit && upcoming().filter(a => tx(a.treatment) === tx(x.name))[0];
-  return h('li', {}, h('button', { type: 'button', class: 'line', onclick: () => modal(tx(x.name),
-    h('p', { class: 'label num' }, areaName(x.area) + ' · ' + (total ? known ? t(`${done} of ${total} sessions`, `${done} de ${total} sesiones`) : sessions(total) + ' · ' + t('progress to confirm', 'avance por confirmar') : t('sessions pending', 'sesiones por definir'))),
-    known && total > 0 && total <= 24 && h('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: total }, (_, i) => h('i', { class: i < done ? 'on' : null }))),
-    fact(t('before', 'antes'), x.before, t('No special preparation noted.', 'Sin preparación especial anotada.')), fact(t('after', 'después'), x.after, t('Your team will tell you at your visit.', 'Tu equipo te lo dice en tu cita.')),
-    x.with && fact(t('with', 'con'), x.with), next && h('button', { type: 'button', class: 'btn', onclick: e => { e.target.closest('dialog').close(); S.go('visits', next.date); } }, t('See my visit of ', 'Ver mi cita del ') + shortDate(next.date))) },
-    h('span', { class: 'grow' }, tx(x.name),
-      x.month != null && h('span', { class: 'muted block' }, typeof x.month === 'number' ? t('Month ', 'Mes ') + x.month : tx(x.month)),
-      next && h('span', { class: 'muted block' }, fmtDate(next.date))),
-    h('span', { class: 'num muted' }, total ? (known ? `${done}/${total}` : sessions(total)) : t('to define', 'por definir')), icon('right')));
-}
-export const fact = (label, text, none) => h('div', {}, h('p', { class: 'label' }, label), ...(list(text).length ? list(text) : [none]).filter(Boolean).map(x => h('p', {}, x)));
-
-function areas() {
-  const all = treatments(), used = AREAS.map(a => [a, all.filter(x => (AREAS.includes(x.area) ? x.area : 'other') === a)]).filter(x => x[1].length);
-  if (!used.length) return card('', title(t('your treatments', 'tus tratamientos')), empty(t('Your team is preparing your treatments', 'Tu equipo está preparando tus tratamientos'), t('Each one will show its sessions, what to do before and after.', 'Cada uno mostrará sus sesiones, qué hacer antes y después.')));
-  return h('section', { class: 'stack' }, title(t('your treatments', 'tus tratamientos')), h('ul', { class: 'areas' }, used.map(([a, l]) => {
-    const total = l.reduce((n, x) => n + (+x.sessions || 0), 0), done = l.reduce((n, x) => n + Math.min(+x.done || 0, +x.sessions || 0), 0), box = h('ul', { class: 'inner', id: 'area-' + a, hidden: collapsed.has(a) }, l.map(x => treatment(x)));
-    const b = h('button', { type: 'button', class: 'area', 'data-k': 'a' + a, 'aria-expanded': String(!box.hidden), 'aria-controls': 'area-' + a, onclick: () => { box.hidden = !box.hidden; box.hidden ? collapsed.add(a) : collapsed.delete(a); b.setAttribute('aria-expanded', String(!box.hidden)); } },
-      h('span', { class: 'between' }, h('span', {}, h('i', { class: 'lamp', 'aria-hidden': 'true' }), areaName(a)), h('span', { class: 'num' }, counted(l) ? done + '/' + total : total ? sessions(total) : '')), counted(l) && bar(total ? done / total : 0));
-    return h('li', { class: 'card', 'data-area': a }, b, box);
-  })));
-}
-
-function peptide(x) {
-  const both = typeof x.indicated === 'number' && typeof x.applied === 'number', left = both ? Math.max(0, x.indicated - x.applied) : null, mine = recs('log').filter(l => l.done && l.item === itemOf(x)).length, today = marked(itemOf(x)), react = recs('reaction').filter(r => r.peptide === nameOf(x)).at(-1);
-  const due = today || dueOn({ ...x, dose: x.scheme }, plan(), now()), facts = [[t('indicated', 'indicados'), x.indicated], [t('applied', 'aplicados'), x.applied], [t('delivered', 'entregados'), x.delivered], [t('pending', 'pendientes'), left]].filter(([, v]) => v !== null && v !== undefined && v !== '');
-  const kind = { syringe: t('syringe', 'jeringa'), vial: t('vial', 'vial') }[x.presentation];
-  return card('peptide-card', title(tx(x.name), kind),
-    (x.start || x.end) && h('p', { class: 'muted' }, span(x.start, x.end)), tx(x.scheme) && h('p', { class: 'muted' }, tx(x.scheme)),
-    facts.length > 0 && h('dl', { class: 'four' }, facts.map(([k, v]) => h('div', {}, h('dt', { class: 'label' }, k), h('dd', { class: (typeof v === 'number' ? 'mid' : 'small') + ' num' }, num(v))))),
-    !due && h('p', { class: 'lead' }, x.end && x.end < now() ? t('Its dates have ended. Ask your team before you apply more.', 'Sus fechas ya terminaron. Pregunta a tu equipo antes de aplicar más.') : x.start && x.start > now() ? t('Starts on ', 'Empieza el ') + shortDate(x.start) : t('Not for today. Your team will tell you which day to apply it.', 'No es para hoy. Tu equipo te dirá qué día aplicarlo.')),
-    x.next_delivery && h('p', { class: 'muted' }, t('next delivery: ', 'próxima entrega: ') + fmtDate(x.next_delivery)),
-    mine > 0 && h('p', { class: 'muted' }, t(`${mine} marked by you`, `${mine} marcadas por ti`) + (today ? ' · ' + t('today is marked', 'la de hoy ya está') : '') + '. ' + t('Your team updates the count.', 'Tu equipo actualiza la cuenta.')),
-    react && h('p', { class: 'muted small' }, t('Reaction reported. Your team can see it.', 'Reacción reportada. Tu equipo ya la puede ver.')),
-    h('div', { class: 'actions' },
-      due && h('button', { type: 'button', class: today ? 'btn2' : 'btn', 'data-k': 'm' + x.id, onclick: e => act(e.currentTarget, () => mark(itemOf(x), !today), today ? t('Mark removed', 'Marca quitada') : t('Application marked', 'Aplicación marcada')) }, today ? t('Undo mark', 'Quitar marca') : t('Mark application', 'Marcar aplicación')),
-      h('button', { type: 'button', class: 'btn2', onclick: () => modal(tx(x.name) + ' · ' + t('how to', 'cómo se aplica'), ...(list(x.how_to).length ? list(x.how_to).flatMap(y => y.split('\n')).filter(Boolean).map(y => h('p', {}, y)) : [h('p', {}, t('Your team has not written the steps yet. Ask them before you apply it.', 'Tu equipo aún no escribe los pasos. Pregúntales antes de aplicarlo.'))]), urgent()) }, t('How to', 'Cómo se aplica')),
-      h('button', { type: 'button', class: 'btn2', onclick: () => ask(t('Report a reaction', 'Reportar una reacción'), tx(x.name), [area('text', t('What did you feel, and since when?', '¿Qué sentiste y desde cuándo?')), urgent()], t('Send to my team', 'Enviar a mi equipo'), f => send('reaction', { text: f.text, peptide: nameOf(x) }), t('Your team has it', 'Tu equipo ya lo tiene')) }, t('I had a reaction', 'Tuve una reacción'))));
-}
-
-function daily(type, name) {
-  const l = recs('supplement').filter(x => (x.type || 'supplement') === type && (!x.end || x.end >= now())).sort((a, b) => MOMENTS.indexOf(a.time) - MOMENTS.indexOf(b.time));
-  if (!l.length) return null;
-  const skin = type === 'skincare', week = Array.from({ length: 7 }, (_, i) => add(now(), i - dow(now())));
-  const schedule = x => {
-    const due = week.filter(d => dueOn(x, plan(), d));
-    if (!due.length) return null;
-    return h('span', { class: 'schedule-dots', role: 'img', 'aria-label': due.map(d => fmtDate(d, { weekday: 'long' })).join(', ') },
-      week.map(d => h('span', { 'aria-hidden': 'true', class: d === now() ? 'current' : '' },
-        fmtDate(d, { weekday: 'short' }).slice(0, 2), h('i', { class: due.includes(d) ? 'due' : '' }))));
-  };
-  const box = fold(name, l.length, h('ul', { class: skin ? 'products' : 'rows' }, l.map(x => h('li', { class: 'supp daily' },
-    h('div', {}, h('p', { class: 'lead' }, tx(x.name)),
-      h('p', { class: 'muted' }, [tx(x.dose), x.time && moment(x.time), x.start && t('from ', 'desde ') + fmtDate(x.start), x.end && t('until ', 'hasta ') + fmtDate(x.end)].filter(Boolean).join(' · ')),
-      tx(x.why) && h('p', { class: 'small muted' }, tx(x.why))), !skin && schedule(x)))));
-  box.open = true;
-  return box;
-}
-
-/* Only the plans returned for this account. Reading a past plan never changes
-   the current phase, the routine, or the visit used by Today. */
-function otherPlans(current) {
-  const others = recs('plan').filter(p => p.id !== current.id && p.state !== 'cancelled');
-  if (!others.length) return null;
-  const items = recs('treatment');
-  return h('section', { class: 'stack other-plans' }, title(t('Other plans', 'Otros planes'), others.length),
-    others.map(p => {
-      const linked = items.filter(x => x.plan && x.plan === p.key);
-      const heading = [...new Set([p.key, tx(p.name), planState(p.state)].filter(Boolean))].join(' · ');
-      return fold(heading, null, h('div', { class: 'stack' },
-        h('p', { class: 'muted' }, span(p.start, p.end, tx(p.ends_label))),
-        p.months != null && fact(t('Months', 'Meses'), String(p.months)),
-        p.progress_reported != null && fact(t('Progress noted by your clinic', 'Avance anotado por tu clínica'), String(p.progress_reported)),
-        p.objectives?.length > 0 && fact(t('Objectives', 'Objetivos'), p.objectives),
-        p.phases?.length > 0 && h('ol', { class: 'rows' }, p.phases.map((x, i) =>
-          h('li', { class: 'supp' }, h('h3', {}, [t('Phase ', 'Fase ') + (i + 1), tx(x.name)].filter(Boolean).join(' · ')),
-            h('p', { class: 'muted' }, span(x.start, x.end)), tx(x.focus) && h('p', {}, tx(x.focus))))),
-        linked.length > 0 && h('div', {}, title(t('Treatments', 'Tratamientos')),
-          h('ul', { class: 'rows' }, linked.map(x => treatment(x, false))))));
-    }));
-}
-
-function overview(p, go) {
-  if (!p && !go) return null;
-  const dates = p && span(p.start, p.end, tx(p.ends_label));
-  const objectives = p?.objectives || [];
-  return card('plan-overview',
-    go && gauge('plan', go.value, { label: t('your progress', 'tu avance'), sub: 'Longevity Journey' }),
-    h('div', { class: 'stack' },
-      h('div', { class: 'chips' },
-        p && h('span', { class: 'chip' }, planState(p.state)),
-        p?.months != null && h('span', { class: 'chip' }, t(`${p.months} months`, `${p.months} meses`)),
-        go?.total ? h('span', { class: 'chip' }, t(`${go.done} of ${go.total} sessions`, `${go.done} de ${go.total} sesiones`)) : null),
-      p && h('h2', {}, tx(p.name) || p.key),
-      dates && h('p', { class: 'muted' }, dates),
-      go && !go.total && h('p', { class: 'muted' }, t('Progress noted by your clinic', 'Avance anotado por tu clínica')),
-      !go && treatments().some(x => +x.sessions) && h('p', { class: 'muted' }, t('Your team will confirm how many sessions you have done.', 'Tu equipo confirmará cuántas sesiones llevas.')),
-      !go && tx(p?.progress_reported) && h('p', { class: 'muted' }, t('Progress noted by your clinic: ', 'Avance anotado por tu clínica: ') + tx(p.progress_reported)),
-      objectives.length > 0 && h('div', { class: 'objectives' },
-        h('h3', {}, t('What we want to achieve', 'Lo que queremos lograr')),
-        h('ul', { class: 'prep' }, objectives.map(x => h('li', {}, tx(x)))))));
-}
-
-function healthContext() {
-  if (!sees('health')) return null;
-  const goals = recs('goal'), findings = recs('finding'), summary = tx(diagnoses()[0]?.conclusion);
-  if (!goals.length && !findings.length && !summary) return null;
-  const goalsBox = goals.length && fold(t('Health goals', 'Metas de salud'), goals.length,
-    h('ul', { class: 'rows' }, goals.map(x => h('li', { class: 'supp goal-row' },
-      h('h3', {}, tx(x.text)),
-      tx(x.target) && h('p', {}, t('Goal: ', 'Meta: ') + tx(x.target)),
-      tx(x.remeasure) && h('p', { class: 'muted' }, t('Measure again: ', 'Volver a medir: ') +
-        (/^\d{4}-\d{2}-\d{2}$/.test(tx(x.remeasure)) ? fmtDate(tx(x.remeasure)) : tx(x.remeasure)))))));
-  if (goalsBox) goalsBox.open = goals.length <= 10;
-  return h('div', { class: 'stack' },
-    summary && card('', title(t('Your diagnosis', 'Tu diagnóstico')), h('p', {}, summary)),
-    goalsBox || null,
-    findings.length > 0 && h('div', { class: 'stack' }, title(t('Findings and care', 'Hallazgos y cuidados'), findings.length),
-      h('div', { class: 'finding-list' }, findings.map(x => {
-        const box = fold(tx(x.title), null, tx(x.text) && h('p', {}, tx(x.text)),
-          tx(x.attends) && fact(t('What your plan does', 'Qué hace tu plan'), x.attends));
-        box.classList.add('finding-row');
-        return box;
-      }))),
-    h('button', { type: 'button', class: 'btn2', onclick: () => S.go('health') }, t('See Health', 'Ver Salud')));
-}
-
-function followUp() {
-  const visits = sees('visits') ? upcoming() : [];
-  const n = sees('nutrition') && recs('nutrition').sort((a,b) => (b.created_at || '').localeCompare(a.created_at || ''))[0];
-  if (!visits.length && !n) return null;
-  return h('div', { class: 'pair' },
-    visits.length > 0 && card('stack', title(t('Upcoming visits', 'Próximas citas'), visits.length),
-      h('ul', { class: 'rows' }, visits.map(a => h('li', { class: 'plan-visit' },
-        h('button', { type: 'button', class: 'line', onclick: () => S.go('visits', a.date) },
-          h('span', { class: 'grow' }, tx(a.treatment), h('span', { class: 'muted block' }, [fmtDate(a.date), a.time].filter(Boolean).join(' · '))), icon('right')))))),
-    n && card('stack plan-nutrition', title(t('Nutrition', 'Nutrición')),
-      tx(n.goal) && h('p', {}, tx(n.goal)),
-      tx(n.hydration) && fact(t('Hydration', 'Hidratación'), n.hydration),
-      n.next_visit && fact(t('Nutrition visit', 'Cita de nutrición'), fmtDate(n.next_visit)),
-      h('button', { type: 'button', class: 'btn2', onclick: () => S.go('nutrition') }, t('See nutrition plan', 'Ver plan de nutrición'))));
+/* Discrete links to Health, Nutrition, Visits instead of duplicating full lists inside Plan. */
+function relatedLinks() {
+  const links = [
+    sees('health') && (recs('indicator').length || recs('finding').length || recs('goal').length) && [t('Health & biomarkers', 'Diagnóstico y biomarcadores'), () => S.go('health')],
+    sees('nutrition') && recs('nutrition').length > 0 && [t('Nutrition plan', 'Plan de nutrición'), () => S.go('nutrition')],
+    sees('visits') && upcoming().length > 0 && [t('Upcoming visits', 'Próximas visitas'), () => S.go('visits')],
+  ].filter(Boolean);
+  if (!links.length) return null;
+  return h('nav', { class: 'plan-links', 'aria-label': t('Related sections', 'Secciones relacionadas') },
+    links.map(([label, fn]) => h('button', { type: 'button', class: 'chip discrete-link', onclick: fn }, label, icon('right'))));
 }
 
 export default function planPage() {
-  const p = plan(), go = progress(), peps = sees('peptides') ? recs('peptide') : [];
+  if (planPid !== S.my?.patient?.id) { planPid = S.my?.patient?.id; selectedPhase = null; openArea = null; openHomeGroup = null; }
+  const p = plan(), go = progress();
+  const peps = sees('peptides') ? recs('peptide') : [];
   const home = sees('routine') && recs('supplement').length > 0;
-  const top = head(p ? [p.key, planState(p.state)].filter(Boolean).join(' · ') : t('your plan', 'tu plan'), t('your Longevity Journey', 'tu Longevity Journey'));
+  const headerSub = p
+    ? [p.key?.toLowerCase(), p.start || p.end ? span(p.start, p.end) : tx(p.ends_label), planState(p.state)].filter(Boolean).join(' · ')
+    : t('your plan', 'tu plan');
+  const top = head(headerSub, t('your Longevity Journey', 'tu Longevity Journey'));
+
   const emptyPlan = !p && !go && !peps.length && !home && !treatments().length;
-  const caution = home && ['paused', 'finished'].includes(p?.state) && h('p', { class: 'muted aside' },
-    p.state === 'paused' ? t('Your plan is paused. Ask your team before you continue any of this.', 'Tu plan está en pausa. Pregunta a tu equipo antes de seguir con esto.') :
-      t('This is from your finished plan. Ask your team before you continue any of this.', 'Esto es de tu plan terminado. Pregunta a tu equipo antes de seguir con esto.'));
-  return [top, cols([
-    emptyPlan && calmly(t('Your team is preparing your plan', 'Tu equipo está preparando tu plan'), t('When your doctor presents it, you will see here its phases, treatments and dates.', 'Cuando tu doctor te lo presente, verás aquí sus fases, tratamientos y fechas.')),
-    overview(p, go), p && phases(p), !emptyPlan && areas(), followUp(),
-    !emptyPlan && !peps.length && !home && sees('routine') && h('p', { class: 'muted aside' }, t('Your care at home will appear here when your doctor indicates it.', 'Tu cuidado en casa aparecerá aquí cuando tu doctor lo indique.')),
+  if (emptyPlan) {
+    return [top, calmly(
+      t('Your team is preparing your plan', 'Tu equipo está preparando tu plan'),
+      t('When your doctor presents it, you will see here its phases, treatments and dates.', 'Cuando tu doctor te lo presente, verás aquí sus fases, tratamientos y fechas.'))];
+  }
+
+  /* Important clinical caution always remains visible when plan is paused or finished. */
+  const caution = (home || peps.length > 0) && ['paused', 'finished'].includes(p?.state) && card('clinical-warning',
+    h('p', { class: 'label' }, t('important clinical notice', 'aviso clínico importante')),
+    h('p', {}, p.state === 'paused'
+      ? t('Your plan is paused. Ask your team before continuing any home supplement or peptide.', 'Tu plan está en pausa. Pregunta a tu equipo antes de continuar con cualquier suplemento o péptido en casa.')
+      : t('This belongs to your finished plan. Ask your team before continuing any home supplement or peptide.', 'Esto corresponde a tu plan terminado. Pregunta a tu equipo antes de continuar con cualquier suplemento o péptido en casa.')));
+
+  return [top, h('div', { class: 'stack rise sections plan-sections' },
     caution,
-    peps.length > 0 && h('div', { class: 'stack' }, title(t('Peptides', 'Péptidos'), peps.length),
-      h('div', { class: 'peptide-list' }, peps.map(peptide))),
-    home && daily('supplement', t('Supplements', 'Suplementos')),
-    home && daily('skincare', 'Skincare'), home && daily('habit', t('Habits', 'Hábitos')),
-    p && otherPlans(p), healthContext()
-  ])];
+    overview(p, go),
+    phasesAndAreas(p),
+    weekSection(),
+    skincareSection(),
+    !peps.length && !home && sees('routine') && h('p', { class: 'muted aside' }, t('Your care at home will appear here when your doctor indicates it.', 'Tu cuidado en casa aparecerá aquí cuando tu doctor lo indique.')),
+    previousPlans(p),
+    relatedLinks())];
 }

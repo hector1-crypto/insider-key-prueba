@@ -1,17 +1,19 @@
 import { h, t, tx, fmtDate, modal } from '/js/core.js';
-import { recs, now, add, between, dow, byDate, upcoming, past, over, act, list, send } from './state.js';
-import { head, card, icon, live, link, ask, area, calm } from './ui.js';
+import { S, recs, now, add, between, dow, byDate, upcoming, past, over, plan, act, list, send } from './state.js';
+import { head, card, icon, live, ask, area, calm } from './ui.js';
 import { visitState, shortDate, longDate } from './words.js';
+import { currentPhaseIndex } from './today.js';
 
 const FEW = 5;
-let picked = null, month = innerWidth >= 720, stop = null, celebrated = '';
+let picked = null, stop = null, celebrated = '', visitsPid = null;
 const dots = d => recs('appointment').filter(a => a.date === d && a.state !== 'cancelled').length + recs('session').filter(x => x.date === d).length;
 const festive = d => (/-12-2[456]$/.test(d) ? 'snow' : /-(12-31|01-01)$/.test(d) ? 'gold' : '');
 
-/* A short snowfall or a few gold sparks over the calendar card, then it cleans itself. */
 function celebrate(box, kind) {
   stop?.(); stop = null; if (!kind || calm()) return;
-  const c = h('canvas', { class: 'sky', 'aria-hidden': 'true' }), r = box.getBoundingClientRect(), g = c.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height, bits = [], t0 = performance.now(), life = kind === 'snow' ? 6500 : 2600; let on = true, last = t0, burst = 0;
+  const c = h('canvas', { class: 'sky', 'aria-hidden': 'true' }), r = box.getBoundingClientRect(), g = c.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height, bits = [], t0 = performance.now(), life = kind === 'snow' ? 6500 : 2600;
+  if (!W || !H) return;
+  let on = true, last = t0, burst = 0;
   c.width = W * k; c.height = H * k; g.scale(k, k); box.append(c); stop = () => { on = false; c.remove(); };
   const frame = n => {
     if (!on || !c.isConnected) return; const f = Math.min(3, (n - last) / 16.7), age = n - t0; last = n; g.clearRect(0, 0, W, H);
@@ -24,91 +26,277 @@ function celebrate(box, kind) {
 }
 
 function calendar(changed, week) {
-  const names = Array.from({ length: 7 }, (_, i) => fmtDate(add('2024-01-01', i), { weekday: 'short' }).slice(0, 3)), box = h('div', { class: 'cal stack' });
+  const shortNames = Array.from({ length: 7 }, (_, i) => fmtDate(add('2024-01-01', i), { weekday: 'short' }).replace('.', '').slice(0, 3));
+  const calNames = Array.from({ length: 7 }, (_, i) => fmtDate(add('2024-01-01', i), { weekday: 'short' }).replace('.', '').slice(0, 2));
+  const box = h('div', { class: 'cal stack' });
+
   function showWeek() {
     const start = add(picked, -dow(picked));
-    week.replaceChildren(...names.map((name, i) => {
-      const d = add(start, i);
-      return h('button', { type: 'button', 'data-k': 'week' + i, 'aria-pressed': String(picked === d),
-        'aria-label': longDate(d) + (dots(d) ? ' · ' + t('Visit', 'Cita') : ''),
+    week.replaceChildren(...shortNames.map((name, i) => {
+      const d = add(start, i), n = dots(d);
+      return h('button', {
+        type: 'button', 'data-k': 'week' + i, 'aria-pressed': String(picked === d),
+        'aria-label': longDate(d) + (n ? ' · ' + t('Visit', 'Visita') : ''),
         onclick: () => {
           picked = d; draw(); changed(); celebrate(box, festive(d));
-          week.children[i].focus({ preventScroll: true });
-        } }, name, h('span', { class: 'block num' }, String(+d.slice(8))), dots(d) > 0 && h('i', { class: 'lamp' }));
+          week.children[i]?.focus({ preventScroll: true });
+        }
+      },
+        h('span', { class: 'week-dow' }, name.toLowerCase()),
+        h('span', { class: 'block num week-day-num' }, String(+d.slice(8))),
+        n > 0 && h('i', { class: 'lamp', 'aria-hidden': 'true' }));
     }));
   }
+
   const draw = () => {
     showWeek();
-    const first = month ? picked.slice(0, 8) + '01' : add(picked, -dow(picked)), days = month ? Array.from({ length: between(first, add(first.slice(0, 8) + '28', 4).slice(0, 8) + '01') }, (_, i) => add(first, i)) : Array.from({ length: 7 }, (_, i) => add(first, i)), shift = month ? dow(first) : 0;
-    const tile = h('i', { class: 'tile-on', 'aria-hidden': 'true' }), place = () => { const i = days.indexOf(picked) + shift, x = i % 7, y = Math.floor(i / 7); tile.style.transform = `translate(${x * 100}%,${y * 100}%)`; box.style.setProperty('--gx', (x + .5) / 7 * 100 + '%'); box.style.setProperty('--gy', month ? 30 + y * 12 + '%' : '70%'); box.dataset.sky = festive(picked); };
-    const pick = d => { picked = d; place(); grid.querySelectorAll('button').forEach(b => { const on = b.dataset.k === 'd' + d; b.setAttribute('aria-pressed', String(on)); }); say(); showWeek(); changed(); celebrate(box, festive(d)); };
-    const cells = days.map(d => { const n = dots(d), b = h('button', { type: 'button', 'data-k': 'd' + d, class: d === now() ? 'now' : null, 'aria-pressed': String(d === picked), 'aria-label': longDate(d) + (d === now() ? ', ' + t('today', 'hoy') : '') + (n ? ', ' + (n === 1 ? t('1 visit', '1 cita') : t(`${n} visits`, `${n} citas`)) : ''), onclick: () => pick(d) }, h('span', { class: 'num' }, String(+d.slice(8))), h('span', { class: 'pips' }, festive(d) === 'snow' && /25$/.test(d) ? icon('flake') : /12-31$/.test(d) ? icon('spark') : null, Array.from({ length: Math.min(3, n) }, () => h('i'))));
-      return b; });
+    const first = picked.slice(0, 8) + '01';
+    const days = Array.from({ length: between(first, add(first.slice(0, 8) + '28', 4).slice(0, 8) + '01') }, (_, i) => add(first, i));
+    const shift = dow(first);
+    const tile = h('i', { class: 'tile-on', 'aria-hidden': 'true' });
+    const place = () => {
+      const i = days.indexOf(picked) + shift, x = i % 7, y = Math.floor(i / 7);
+      tile.style.transform = `translate(${x * 100}%,${y * 100}%)`;
+      box.dataset.sky = festive(picked);
+    };
+    const pick = d => {
+      picked = d; place();
+      grid.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === 'd' + d)));
+      say(); showWeek(); changed(); celebrate(box, festive(d));
+    };
+    const cells = days.map(d => {
+      const n = dots(d);
+      return h('button', {
+        type: 'button', 'data-k': 'd' + d, class: d === now() ? 'now' : null,
+        'aria-pressed': String(d === picked),
+        'aria-label': longDate(d) + (d === now() ? ', ' + t('today', 'hoy') : '') + (n ? ', ' + (n === 1 ? t('1 visit', '1 visita') : t(`${n} visits`, `${n} visitas`)) : ''),
+        onclick: () => pick(d)
+      },
+        h('span', { class: 'num' }, String(+d.slice(8))),
+        h('span', { class: 'pips' },
+          festive(d) === 'snow' && /25$/.test(d) ? icon('flake') : /12-31$/.test(d) ? icon('spark') : null,
+          n > 0 && h('i')));
+    });
     if (shift) cells[0].style.gridColumnStart = shift + 1;
-    const grid = h('div', { class: 'days' }, tile, cells), label = h('h2', { 'aria-live': 'polite' }), say = () => { label.textContent = fmtDate(picked, { month: 'long', year: 'numeric' }); };
-    const jump = n => { if (month) { const m = add(picked.slice(0, 8) + (n > 0 ? '28' : '01'), n > 0 ? 4 : -1); picked = m.slice(0, 7) === now().slice(0, 7) ? now() : m.slice(0, 8) + '01'; } else picked = add(picked, 7 * n); draw(); changed(); celebrate(box, festive(picked)); };
-    const key = document.activeElement?.dataset?.k; say();
-    box.replaceChildren(h('div', { class: 'between mid-row' }, label, h('div', { class: 'arrows' }, h('button', { type: 'button', class: 'arrow', 'data-k': 'cprev', 'aria-label': month ? t('Previous month', 'Mes anterior') : t('Previous week', 'Semana anterior'), onclick: () => jump(-1) }, icon('left')), h('button', { type: 'button', class: 'arrow', 'data-k': 'cnext', 'aria-label': month ? t('Next month', 'Mes siguiente') : t('Next week', 'Semana siguiente'), onclick: () => jump(1) }, icon('right')))),
-      h('div', { class: 'names', 'aria-hidden': 'true' }, names.map(x => h('span', {}, x))), grid,
-      h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip', 'data-k': 'view', onclick: () => { month = !month; draw(); } }, month ? t('See the week', 'Ver la semana') : t('See the month', 'Ver el mes')), picked !== now() && h('button', { type: 'button', class: 'chip', 'data-k': 'back', onclick: () => { picked = now(); draw(); changed(); celebrate(box, festive(picked)); } }, t('Go to today', 'Ir a hoy'))));
-    place(); if (key) box.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
+    const grid = h('div', { class: 'days' }, tile, cells);
+    const label = h('h2', { class: 'cal-month', 'aria-live': 'polite' });
+    const say = () => {
+      const m = fmtDate(picked, { month: 'long', year: 'numeric' });
+      label.textContent = m.charAt(0).toUpperCase() + m.slice(1).replace(' de ', ' ');
+    };
+    const jump = n => {
+      const m = add(picked.slice(0, 8) + (n > 0 ? '28' : '01'), n > 0 ? 4 : -1);
+      picked = m.slice(0, 7) === now().slice(0, 7) ? now() : m.slice(0, 8) + '01';
+      draw(); changed(); celebrate(box, festive(picked));
+    };
+    const key = document.activeElement?.dataset?.k;
+    say();
+    box.replaceChildren(
+      h('div', { class: 'between mid-row' }, label,
+        h('div', { class: 'arrows' },
+          h('button', { type: 'button', class: 'arrow', 'data-k': 'cprev', 'aria-label': t('Previous month', 'Mes anterior'), onclick: () => jump(-1) }, icon('left')),
+          h('button', { type: 'button', class: 'arrow', 'data-k': 'cnext', 'aria-label': t('Next month', 'Mes siguiente'), onclick: () => jump(1) }, icon('right')))),
+      h('div', { class: 'names', 'aria-hidden': 'true' }, calNames.map(x => h('span', {}, x.charAt(0).toUpperCase() + x.slice(1)))),
+      grid,
+      h('div', { class: 'cal-legend between' },
+        h('span', { class: 'legend-items muted small' },
+          h('span', { class: 'legend-dot visit-dot' }, t('visit', 'visita')),
+          h('span', { class: 'legend-dot today-dot' }, t('today', 'hoy'))),
+        picked !== now() && h('button', {
+          type: 'button', class: 'link small-link', 'data-k': 'back',
+          onclick: () => { picked = now(); draw(); changed(); celebrate(box, festive(picked)); }
+        }, t('Go to today', 'Ir a hoy'))));
+    place();
+    if (key) box.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
   };
-  draw(); if (festive(picked) && celebrated !== picked) { celebrated = picked; setTimeout(() => box.isConnected && celebrate(box, festive(picked)), 500); }
+  draw();
+  if (festive(picked) && celebrated !== picked) { celebrated = picked; setTimeout(() => box.isConnected && celebrate(box, festive(picked)), 500); }
   return box;
 }
 
-const when = a => [longDate(a.date), a.time, a.minutes && `${a.minutes} min`].filter(Boolean).join(' · ');
-const askChange = a => ask(t('Ask to change this visit', 'Pedir un cambio de cita'), `${tx(a.treatment)} · ${when(a)}`, [area('note', t('Which days and times work for you?', '¿Qué días y horas te acomodan?'), t('For example: Tuesday or Thursday after 4 pm', 'Por ejemplo: martes o jueves después de las 4 pm'), 1000), h('p', { class: 'small muted' }, t('Your visit stays as it is until your Insider Guide confirms the new time.', 'Tu cita sigue igual hasta que tu Insider Guide confirme el nuevo horario.'))], t('Send request', 'Enviar solicitud'), f => send('appointments/' + encodeURIComponent(a.id), { action: 'request_change', note: f.note }), t('Request sent', 'Solicitud enviada'));
-const askNew = () => ask(t('Need another time?', '¿Necesitas otro horario?'), t('Your Insider Guide will answer you here.', 'Tu Insider Guide te responde aquí.'), [area('text', t('What do you need and which days work for you?', '¿Qué necesitas y qué días te acomodan?'))], t('Send', 'Enviar'), f => send('message', { text: f.text, medical: false }), t('Message sent', 'Mensaje enviado'));
+const when = a => [longDate(a.date), a.time, a.minutes && `${a.minutes} min`, a.with && t('with ', 'con ') + tx(a.with)].filter(Boolean).join(' · ');
 
-function visit(a, label) {
-  const prep = list(a.prep).flatMap(x => x.split('\n')).map(x => x.trim()).filter(Boolean), can = !over(a) && ['to_confirm', 'confirmed', undefined, null, ''].includes(a.state);
-  return card('stack', h('div', {}, h('p', { class: 'label' }, label), h('p', { class: 'lead2' }, tx(a.treatment)), h('p', { class: 'muted' }, when(a)), a.with && h('p', { class: 'muted' }, t('with ', 'con ') + tx(a.with))), h('p', {}, h('span', { class: 'chip still' }, visitState(a.state || 'to_confirm'))),
-    a.state === 'change_requested' && h('p', { class: 'muted' }, tx(a.change_note) ? `${t('you asked: ', 'pediste: ')}${tx(a.change_note)}` : t('Your Insider Guide will write to you with a new time.', 'Tu Insider Guide te escribe con un nuevo horario.')),
-    can && h('div', {}, h('p', { class: 'label' }, t('how to prepare', 'cómo prepararte')), prep.length ? h('ul', { class: 'prep' }, prep.map(x => h('li', {}, x))) : h('p', { class: 'muted' }, t('No special preparation noted.', 'Sin preparación especial anotada.'))),
-    can && h('div', { class: 'actions' }, a.state !== 'confirmed' && h('button', { type: 'button', class: 'btn', 'data-k': 'ok' + a.id, onclick: e => act(e.currentTarget, () => send('appointments/' + encodeURIComponent(a.id), { action: 'confirm' }), t('Visit confirmed', 'Cita confirmada')) }, t('Confirm', 'Confirmar')), h('button', { type: 'button', class: 'btn2', onclick: () => askChange(a) }, t('Ask to change', 'Pedir cambio')), h('button', { type: 'button', class: 'btn2', onclick: () => remind(a) }, t('Add to my calendar', 'Agregar a mi calendario'))));
-}
+const askChange = a => ask(
+  t('Ask to change this visit', 'Pedir un cambio de cita'),
+  `${tx(a.treatment)} · ${when(a)}`,
+  [
+    area('note', t('Which days and times work for you?', '¿Qué días y horas te acomodan?'), t('For example: Tuesday or Thursday after 4 pm', 'Por ejemplo: martes o jueves después de las 4 pm'), 1000),
+    h('p', { class: 'small muted' }, t('Your visit stays as it is until your Insider Guide confirms the new time.', 'Tu cita sigue igual hasta que tu Insider Guide confirme el nuevo horario.'))
+  ],
+  t('Send request', 'Enviar solicitud'),
+  f => send('appointments/' + encodeURIComponent(a.id), { action: 'request_change', note: f.note }),
+  t('Request sent', 'Solicitud enviada'));
 
-/* Real reminder: a calendar file with an alarm the day before. The clinic's time is Mexico City. */
+const askNew = () => ask(
+  t('Need another time?', '¿Necesitas otro horario?'),
+  t('Your Insider Guide will answer you here.', 'Tu Insider Guide te responde aquí.'),
+  [area('text', t('What do you need and which days work for you?', '¿Qué necesitas y qué días te acomodan?'))],
+  t('Send', 'Enviar'),
+  f => send('message', { text: f.text, medical: false }),
+  t('Message sent', 'Mensaje enviado'));
+
 export function remind(a) {
   const esc = x => String(x).replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n'), d = a.date.replaceAll('-', ''), clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}00`, at = a.time ? a.time.split(':').reduce((x, y) => x * 60 + +y, 0) : null, end = at === null ? 0 : at + (+a.minutes || 60);
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//INSIDERS//INSIDER KEY//EN', 'BEGIN:VEVENT', `UID:${a.id}@insider-key`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`, ...(at === null ? [`DTSTART;VALUE=DATE:${d}`] : [`DTSTART;TZID=America/Mexico_City:${d}T${clock(at)}`, `DTEND;TZID=America/Mexico_City:${add(a.date, Math.floor(end / 1440)).replaceAll('-', '')}T${clock(end % 1440)}`]), `SUMMARY:INSIDERS · ${esc(tx(a.treatment))}`, ...(list(a.prep).length ? [`DESCRIPTION:${esc(list(a.prep).join('\n'))}`] : []), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:INSIDERS', 'TRIGGER:-P1D', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
-  const url = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar' })), link = h('a', { href: url, download: `insiders-${a.date}.ics` }); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const url = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar' })), link = h('a', { href: url, download: `insiders-${a.date}.ics` });
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-const detail = a => modal(t('Your visit', 'Tu cita'), visit(a, visitState(a.state || 'to_confirm')));
-
-/* What happens on the chosen day: visits, plus sessions registered without a visit. */
-function agenda() {
-  const l = recs('appointment').filter(a => a.date === picked).sort(byDate), s = recs('session').filter(x => x.date === picked && !l.some(a => tx(a.treatment) === tx(x.treatment)));
-  return [h('p', { class: 'label' }, longDate(picked)), l.length + s.length ? h('ul', { class: 'agenda rise' }, l.map(a => h('li', {}, h('span', { class: 'num' }, a.time || '–'), line(a))), s.map(x => h('li', {}, h('span', {}, '–'), h('span', { class: 'line' }, h('span', {}, h('span', { class: 'block' }, tx(x.treatment)), h('span', { class: 'muted' }, visitState('done'))))))) : h('p', {}, t('Nothing scheduled this day', 'Nada agendado este día'))];
+function visitModalBody(a) {
+  const prep = list(a.prep).flatMap(x => x.split('\n')).map(x => x.trim()).filter(Boolean);
+  const can = !over(a) && ['to_confirm', 'confirmed', undefined, null, ''].includes(a.state);
+  return h('div', { class: 'stack' },
+    h('p', { class: 'lead2' }, tx(a.treatment)),
+    h('p', { class: 'muted' }, when(a)),
+    h('p', {}, h('span', { class: 'chip still' }, visitState(a.state || 'to_confirm'))),
+    a.state === 'change_requested' && h('p', { class: 'muted' }, tx(a.change_note) ? `${t('you asked: ', 'pediste: ')}${tx(a.change_note)}` : t('Your Insider Guide will write to you with a new time.', 'Tu Insider Guide te escribe con un nuevo horario.')),
+    prep.length > 0 && h('div', {}, h('p', { class: 'label' }, t('how to prepare', 'cómo prepararte')), h('ul', { class: 'prep' }, prep.map(x => h('li', {}, x)))),
+    can && h('div', { class: 'actions' },
+      a.state !== 'confirmed' && h('button', { type: 'button', class: 'btn', 'data-k': 'okm' + a.id, onclick: e => act(e.currentTarget, () => send('appointments/' + encodeURIComponent(a.id), { action: 'confirm' }), t('Visit confirmed', 'Cita confirmada')) }, t('Confirm', 'Confirmar')),
+      h('button', { type: 'button', class: 'btn2', onclick: () => askChange(a) }, t('Ask to change', 'Pedir cambio')),
+      h('button', { type: 'button', class: 'btn2', onclick: () => remind(a) }, t('Add to my calendar', 'Agregar a mi calendario'))));
 }
-const line = (a, date) => h('button', { type: 'button', class: 'line', onclick: () => detail(a) },
-  date && h('span', { class: 'visit-date' }, h('span', { class: 'block lead2' }, fmtDate(a.date, { day: 'numeric' })), fmtDate(a.date, { month: 'short' })),
-  h('span', { class: 'grow' }, h('span', { class: 'block' }, tx(a.treatment)),
-    date && h('span', { class: 'muted' }, [shortDate(a.date), a.time, tx(a.with)].filter(Boolean).join(' · '))),
-  h('span', { class: 'st' }, over(a) && !['done', 'cancelled'].includes(a.state) ? t('already passed', 'ya pasó') : visitState(a.state || 'to_confirm')), icon('right'));
+
+const openDetail = a => modal(t('Your visit', 'Tu visita'), visitModalBody(a));
+
+function featuredNextVisit() {
+  const all = upcoming(), a = all[0];
+  if (!a) {
+    return card('stack next-visit-card',
+      h('p', { class: 'label' }, t('02 · next visit', '02 · próxima visita')),
+      h('p', { class: 'lead2' }, t('No upcoming visits scheduled', 'Sin próximas visitas agendadas')),
+      h('p', { class: 'muted' }, t('Write to your Insider Guide to request a day and time.', 'Escríbele a tu Insider Guide para elegir día y horario.')),
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn2', onclick: askNew }, t('Request a visit', 'Solicitar horario'))));
+  }
+
+  const sameDay = all.filter(x => x.date === a.date && (!a.time || !x.time || x.time === a.time));
+  const heading = sameDay.length > 1
+    ? `${tx(a.treatment)} + ${sameDay.length === 2 ? tx(sameDay[1].treatment) : `${sameDay.length - 1}`}`
+    : tx(a.treatment);
+  const days = between(now(), a.date);
+  const rel = days === 0 ? t('today', 'hoy') : days === 1 ? t('tomorrow', 'mañana') : t(`in ${days} days`, `en ${days} días`);
+  const prep = list(a.prep).flatMap(x => x.split('\n')).map(x => x.trim()).filter(Boolean);
+  const can = !over(a) && ['to_confirm', 'confirmed', undefined, null, ''].includes(a.state);
+
+  return card('stack next-visit-card',
+    h('div', { class: 'stack tight-stack' },
+      h('p', { class: 'label' }, `02 · ${t('next visit', 'próxima visita')} · ${rel}`),
+      h('h2', { class: 'next-visit-title' }, heading),
+      h('p', { class: 'muted' }, when(a))),
+    a.state === 'change_requested'
+      ? h('p', { class: 'muted small' }, tx(a.change_note) ? `${t('Change requested: ', 'Cambio solicitado: ')}${tx(a.change_note)}` : t('Your Insider Guide will confirm your new schedule.', 'Tu Insider Guide confirmará tu nuevo horario.'))
+      : prep.length > 0
+        ? h('p', { class: 'muted small' }, prep[0])
+        : h('p', { class: 'muted small' }, a.state === 'confirmed'
+            ? t('Your visit is confirmed.', 'Tu visita está confirmada.')
+            : t('Your Insider Guide confirms the hour and sends prior instructions.', 'Tu Insider Guide confirma la hora y te envía las indicaciones previas.')),
+    can && h('div', { class: 'actions visit-main-actions' },
+      a.state !== 'confirmed'
+        ? h('button', {
+            type: 'button', class: 'btn', 'data-k': 'ok' + a.id,
+            onclick: e => act(e.currentTarget, async () => {
+              for (const item of sameDay.filter(x => x.state !== 'confirmed')) {
+                await send('appointments/' + encodeURIComponent(item.id), { action: 'confirm' });
+              }
+            }, t('Visit confirmed', 'Cita confirmada'))
+          }, t('confirm', 'confirmar'))
+        : h('button', { type: 'button', class: 'btn', onclick: () => remind(a) }, t('add to calendar', 'agregar a calendario')),
+      h('button', { type: 'button', class: 'btn2', onclick: () => askChange(a) }, t('ask to change', 'pedir cambio'))),
+    h('div', { class: 'between visit-foot-links' },
+      a.state !== 'confirmed' && h('button', { type: 'button', class: 'link small-link', onclick: () => remind(a) }, t('Add to my calendar', 'Agregar a mi calendario')),
+      h('button', { type: 'button', class: 'link small-link', onclick: askNew }, t('Need another time? Write to Insider Guide', '¿Necesitas otro horario? Escríbele a tu Insider Guide'))));
+}
+
+function dayLine() {
+  const appts = recs('appointment').filter(a => a.date === picked && a.state !== 'cancelled').sort(byDate);
+  const sess = recs('session').filter(x => x.date === picked && !appts.some(a => tx(a.treatment) === tx(x.treatment)));
+  const isToday = picked === now();
+  const prefix = isToday ? t('Today', 'Hoy') : longDate(picked);
+
+  if (!appts.length && !sess.length) {
+    const next = upcoming()[0];
+    return h('p', { class: 'day-summary muted' },
+      `${prefix} · ${t('no visits this day.', 'sin visitas este día.')}`,
+      next && ` ${t('Your next visit is on ', 'Tu próxima visita es el ')}${longDate(next.date)}.`);
+  }
+  return h('div', { class: 'day-summary-list' },
+    ...appts.map(a => h('button', { type: 'button', class: 'day-hit', onclick: () => openDetail(a) },
+      h('strong', {}, prefix),
+      a.time && ` · ${a.time}`,
+      ` · ${tx(a.treatment)}`,
+      h('span', { class: 'dot-state ' + (a.state === 'done' ? 'done' : a.state === 'confirmed' ? 'active' : 'wait') }, visitState(a.state || 'to_confirm')))),
+    ...sess.map(s => h('p', { class: 'day-summary' }, `${prefix} · ${tx(s.treatment)} · `, h('span', { class: 'dot-state done' }, visitState('done')))));
+}
+
+function visitRow(a, isPastList = false) {
+  const st = a.state || (isPastList ? 'done' : 'to_confirm');
+  let tone = 'wait';
+  if (st === 'done') tone = 'done';
+  else if (st === 'confirmed' || !isPastList && st === 'to_confirm') tone = st === 'confirmed' ? 'active' : 'wait';
+
+  const word = over(a) && !['done', 'cancelled'].includes(st)
+    ? t('past', 'pasada')
+    : (st === 'done' ? t('done', 'hecho') : visitState(st));
+
+  const content = [
+    h('span', { class: 'visit-date num' },
+      h('span', { class: 'block visit-day-num' }, fmtDate(a.date, { day: 'numeric' })),
+      h('span', { class: 'visit-mon' }, fmtDate(a.date, { month: 'short' }).replace('.', ''))),
+    h('span', { class: 'grow' },
+      h('span', { class: 'block visit-row-title' }, tx(a.treatment)),
+      (a.time || a.with) && h('span', { class: 'muted small block' }, [a.time, a.with && t('with ', 'con ') + tx(a.with)].filter(Boolean).join(' · '))),
+    h('span', { class: 'dot-state ' + tone }, word),
+  ];
+
+  if (a.isSessionOnly) return h('div', { class: 'line static-line' }, ...content);
+  return h('button', { type: 'button', class: 'line', onclick: () => openDetail(a) }, ...content);
+}
 
 export default function visits(redraw, arg) {
+  if (visitsPid !== S.my?.patient?.id) { visitsPid = S.my?.patient?.id; picked = null; }
   if (arg) picked = arg;
   picked ||= now();
-  const next = upcoming()[0], day = h('div', { class: 'agenda-box', 'aria-live': 'polite' }, agenda());
+
+  const p = plan(), phIdx = currentPhaseIndex(p);
+  let headerSub = longDate(now()).toLowerCase();
+  if (phIdx >= 0 && p?.start && p?.end) {
+    const allW = Math.max(1, Math.ceil((between(p.start, p.end) + 1) / 7));
+    const curW = Math.max(1, Math.min(allW, Math.ceil((between(p.start, now()) + 1) / 7)));
+    headerSub = t(`phase ${phIdx + 1} · week ${curW} of ${allW}`, `fase ${phIdx + 1} · semana ${curW} de ${allW}`);
+  }
+
+  const dayBox = h('div', { class: 'agenda-strip', 'aria-live': 'polite' }, dayLine());
   const week = h('div', { class: 'week-strip' });
-  function visitsList(items, label, key) {
+
+  const pastAppts = past();
+  const extraSessions = recs('session')
+    .filter(s => !pastAppts.some(a => a.date === s.date && tx(a.treatment) === tx(s.treatment)))
+    .map(s => ({ id: s.id, treatment: s.treatment, date: s.date, with: s.by, state: 'done', isSessionOnly: true }));
+  const completedAll = [...pastAppts, ...extraSessions].sort((a, b) => byDate(b, a));
+
+  function compactList(items, label, key, isPastList = false) {
     if (!items.length) return null;
     let open = false;
-    return live('card stack', up => [
-      h('h2', { class: 'label' }, label + ' · ' + items.length),
-      h('ul', { class: 'rows' }, (open ? items : items.slice(0, FEW)).map(a => h('li', {}, line(a, true)))),
-      items.length > FEW && h('button', { type: 'button', class: 'btn2', 'data-k': key, 'aria-expanded': String(open), onclick: () => { open = !open; up(); } },
-        open ? t('Show less', 'Ver menos') : t(`Show all ${items.length}`, `Ver las ${items.length}`))
+    return live('card stack visits-list-card', up => [
+      h('p', { class: 'label' }, label),
+      h('ul', { class: 'rows' }, (open ? items : items.slice(0, FEW)).map(a => h('li', {}, visitRow(a, isPastList)))),
+      items.length > FEW && h('button', {
+        type: 'button', class: 'btn2 small-pill', 'data-k': key, 'aria-expanded': String(open),
+        onclick: () => { open = !open; up(); }
+      }, open ? t('Show less', 'Ver menos') : t(`See all (${items.length})`, `Ver todas (${items.length})`))
     ]);
   }
-  return [head(longDate(now()), t('Visits', 'Citas')),
-    h('div', { class: 'stack sections rise' }, week, day,
+
+  return [
+    head(headerSub, t('visits', 'visitas')),
+    h('div', { class: 'stack sections rise visits-sections' },
+      week,
+      dayBox,
       h('div', { class: 'pair schedule' },
-        card('stack', calendar(() => day.replaceChildren(...agenda()), week)),
-        h('div', { class: 'stack' }, next && visit(next, t('next visit', 'próxima cita')),
-          card('', h('ul', { class: 'rows' }, link(t('Need another time?', '¿Necesitas otro horario?'), t('Write to your Insider Guide', 'Escríbele a tu Insider Guide'), askNew, 'vask'))))),
-      h('div', { class: 'pair' }, visitsList(upcoming(), t('Upcoming', 'Próximas'), 'future'), visitsList(past(), t('Past visits', 'Citas pasadas'), 'past')))];
+        card('stack cal-card', calendar(() => dayBox.replaceChildren(dayLine()), week)),
+        featuredNextVisit()),
+      h('div', { class: 'pair' },
+        compactList(upcoming(), t('03 · upcoming', '03 · próximas'), 'future', false),
+        compactList(completedAll, t('04 · completed', '04 · realizadas'), 'past', true)))
+  ];
 }

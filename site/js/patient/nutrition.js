@@ -1,40 +1,324 @@
-import { h, t, tx, fmtDate } from '/insider-key-prueba/js/core.js';
-import { recs, now, list } from './state.js';
-import { head, card, title, empty, tile, cols, live, num, calmly } from './ui.js';
-import { goalText, openIndicator, scale } from './health.js';
-import { shortDate } from './words.js';
+import { h, t, tx, fmtDate, modal } from '/insider-key-prueba/js/core.js';
+import { S, recs, now, dow, list } from './state.js';
+import { head, card, empty, live, num, calmly, fold, icon, sectionLabel, weekDaysOf, briefText } from './ui.js';
+import { goalText, openIndicator, scale, compactReading } from './health.js';
+import { shortDate, moment } from './words.js';
 
-const FEW = 6;
-const some = (label, items, extra) => { let open = false; return live('card stack', up => [title(label, extra), items.length ? h('div', { class: 'chips' }, (open ? items : items.slice(0, FEW)).map(x => h('span', { class: 'chip' }, x)), items.length > FEW && h('button', { type: 'button', class: 'chip', 'data-k': label, 'aria-expanded': String(open), onclick: () => { open = !open; up(); } }, open ? t('show less', 'ver menos') : t(`+${items.length - FEW} more`, `+${items.length - FEW} más`))) : h('p', { class: 'muted' }, t('Your team is preparing this list.', 'Tu equipo está preparando esta lista.'))]); };
+const plain = x => [x.name?.en, x.name?.es, typeof x.name === 'string' ? x.name : ''].filter(Boolean).join(' ').toLowerCase();
 
-/* Body tiles only read what a study measured. */
-const plain = x => [x.name?.en, x.name?.es, typeof x.name === 'string' ? x.name : ''].join(' ').toLowerCase();
-const BODY = [[/muscle|m[uú]scul/, 'muscle', 'músculo'], [/body fat|fat percent|% ?fat|grasa/, 'body fat', 'grasa corporal'], [/water|agua/, 'water', 'agua']];
+/* Up to 4 relevant body composition indicators when available in published records. */
+const BODY_SLOTS = [
+  [/^(peso|weight)\b/i, ['weight', 'peso'], /peso|weight/i],
+  [/porcentaje de grasa|body fat percentage|^grasa corporal$|^body fat$/i, ['body fat', 'grasa corporal'], /grasa corporal|body fat/i],
+  [/tronco|trunk|visceral|cintura|waist/i, null, /tronco|trunk|visceral|cintura|waist/i],
+  [/m[uú]scul|muscle/i, ['muscle', 'músculo'], /m[uú]scul|muscle/i],
+  [/agua|water/i, ['water', 'agua'], /agua|water/i],
+];
+
+function matchBodyTiles(measured, goals) {
+  const used = new Set(), out = [];
+  for (const [re, fixedLabel, goalRe] of BODY_SLOTS) {
+    if (out.length >= 4) break;
+    const item = measured.find(x => !used.has(x.id || tx(x.name)) && re.test(plain(x)));
+    if (!item) continue;
+    used.add(item.id || tx(item.name));
+    const g = goals.find(q => goalRe.test([q.text?.en, q.text?.es, q.text].filter(Boolean).join(' ')));
+    const label = fixedLabel ? t(...fixedLabel) : tx(item.name).toLowerCase();
+    out.push({ item, label, goal: g });
+  }
+  return out;
+}
+
+/* Splits a food item like "Alcohol: máximo 1 copa por semana" into a short pill label + full detail. */
+function splitFoodEntry(str) {
+  const clean = String(str || '').trim();
+  const colonIdx = clean.indexOf(':');
+  if (colonIdx > 2 && colonIdx < 42) {
+    return { short: clean.slice(0, colonIdx).trim(), detail: clean.slice(colonIdx + 1).trim(), full: clean };
+  }
+  if (clean.length <= 42) return { short: clean, detail: '', full: clean };
+  const cut = clean.slice(0, 38).replace(/\s+\S*$/, '').trim();
+  return { short: cut + '…', detail: clean, full: clean };
+}
+
+/* Parses explicit daily protein or energy targets ONLY when written in the patient's nutrition goal/notes. */
+function extractDailyMetrics(n) {
+  const source = [tx(n?.goal), ...list(n?.notes)].filter(Boolean).join(' · ');
+  const protM = source.match(/(\d+\s*(?:a|–|—|-|to)\s*\d+|\d+)\s*g\s+(?:de\s+)?prote[ií]na/i)
+    || source.match(/prote[ií]na\s*:?\s*(\d+\s*(?:a|–|—|-|to)\s*\d+|\d+)\s*g/i);
+  const kcalM = source.match(/([\d,]+\s*(?:a|–|—|-|to)\s*[\d,]+|[\d,]{3,5})\s*kcal/i);
+  return {
+    protein: protM ? protM[1].replace(/\s*(?:a|to)\s*/i, '–').replace(/\s+/g, '') : '',
+    kcal: kcalM ? kcalM[1].replace(/\s*(?:a|to)\s*/i, '–').replace(/\s+/g, '') : '',
+  };
+}
+
+const WORKOUT_RE = /\b(fuerza|entreno|entrenamiento|caminata|correr|p[aá]del|golf|tenis|yoga|pilates|cardio|ejercicio|bicicleta|nataci[oó]n|descanso\s+(?:activo|total)|walk|run|strength|workout|gym|training|active\s+rest)\b/i;
+
+function trainingSection(habits) {
+  const workouts = habits.filter(h => (Array.isArray(h.days) && h.days.length > 0) || WORKOUT_RE.test([tx(h.name), tx(h.dose)].join(' ')));
+  if (!workouts.length) return null;
+
+  const dayNamesEs = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
+  const dayNamesEn = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  const fullDayEs = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const fullDayEn = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const todayIdx = dow(now());
+  let pickedDay = todayIdx;
+
+  const byDay = Array.from({ length: 7 }, (_, d) => workouts.filter(w => {
+    const { days, explicit } = weekDaysOf(w);
+    return explicit ? days.includes(d) : (!w.days?.length && !/cada\s+\d+\s+d[ií]as/i.test(tx(w.dose) || '') && workouts.length === 1);
+  }));
+  if (!byDay.some(x => x.length)) return null;
+
+  return live('stack training-block', up => {
+    const shortLabels = t('en', 'es') === 'es' ? dayNamesEs : dayNamesEn;
+    const fullLabels = t('en', 'es') === 'es' ? fullDayEs : fullDayEn;
+    const activeItems = byDay[pickedDay];
+
+    return [
+      sectionLabel(t('04 · your weekly training', '04 · tu semana de entrenamiento')),
+      card('training-card stack',
+        h('div', { class: 'training-week', role: 'group', 'aria-label': t('Weekly training', 'Entrenamiento semanal') },
+          shortLabels.map((lbl, idx) => {
+            const dayItems = byDay[idx];
+            const activity = dayItems[0] ? tx(dayItems[0].name) : t('Rest', 'Descanso');
+            const isToday = idx === todayIdx;
+            return h('button', {
+              type: 'button', class: 'train-day', 'data-k': 'tr-' + idx,
+              'aria-pressed': String(pickedDay === idx),
+              onclick: () => { pickedDay = idx; up(); }
+            },
+              h('span', { class: 'train-dow' }, isToday ? `${lbl} · ${t('today', 'hoy')}` : lbl),
+              h('span', { class: 'train-act' }, briefText(activity, 18)),
+              dayItems.length > 0 && h('i', { class: 'train-dot', 'aria-hidden': 'true' }));
+          })),
+        h('div', { class: 'training-detail between' },
+          h('p', {},
+            h('strong', {}, fullLabels[pickedDay]),
+            ' · ',
+            activeItems.length
+              ? activeItems.map(x => tx(x.name)).join(' + ')
+              : t('Recovery / free day', 'Día libre o recuperación')),
+          activeItems.length > 0 && h('p', { class: 'muted small' },
+            activeItems.map(x => [tx(x.dose), tx(x.why)].filter(Boolean).join(' · ')).filter(Boolean).join(' · '))))
+    ];
+  });
+}
 
 export default function nutrition() {
-  const n = recs('nutrition').sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))[0], measured = recs('indicator').filter(x => x.study === 'body' && x.value !== null && x.value !== undefined && x.value !== '');
-  const body = BODY.map(([re, en, es]) => [measured.find(x => re.test(plain(x)) && !/visceral/.test(plain(x))), t(en, es)]), any = body.some(x => x[0]);
-  const tiles = h('div', { class: 'tiles' }, body.map(([x, label]) => { if (!x) return tile('–', label, '', t('to measure', 'por medir')); const goal = goalText(x), b = tile(num(x.value), label, x.unit, goal ? t('goal ', 'meta ') + goal : t('goal pending', 'meta pendiente')); const track = scale(x, true); if (track) b.querySelector('.mid').after(track); return h('button', { type: 'button', class: 'plain', onclick: () => openIndicator(x) }, b); }));
-  const goal = tx(n?.goal), top = head(t('nutrition', 'nutrición'), t('your way of eating', 'tu forma de comer'));
-  if (!n) return [top, calmly(t('Your team is preparing your nutrition plan', 'Tu equipo está preparando tu plan de nutrición'), t('Your meals by hour, what to avoid and what to prefer will be here.', 'Aquí estarán tus comidas por hora, qué evitar y qué preferir.')), any && cols([tiles])];
-  const meals = [...(n.meals || [])].sort((a, b) => tx(a.time).localeCompare(tx(b.time))), until = n.avoid_until && (n.avoid_until >= now() ? t('until ', 'hasta ') : t('was until ', 'era hasta ')) + shortDate(n.avoid_until);
-  let picked = 0;
-  const menu = live('card stack', up => [
-    title(t("Today's meals", 'Tus comidas de hoy')),
-    meals.length ? h('div', { class: 'meals' }, meals.map((m, i) =>
-      h('button', { type: 'button', 'data-k': 'meal' + i, 'aria-pressed': String(picked === i), onclick: () => { picked = i; up(); } },
-        h('span', { class: 'num block' }, tx(m.time) || '–'), tx(m.name)))) :
-      empty(t('Your team is preparing your meals', 'Tu equipo está preparando tus comidas')),
-    meals.length > 0 && h('div', { class: 'meal-detail fade', 'aria-live': 'polite' },
-      h('h2', {}, tx(meals[picked].name)), list(meals[picked].text).map(x => h('p', {}, x)))
-  ]);
-  return [top, h('div', { class: 'stack rise sections' },
-    (goal || any) && card('nutrition-goal', goal && h('p', { class: 'label' }, t('your goal', 'tu objetivo')),
-      goal && h('p', { class: 'mid' }, goal), any && tiles),
-    menu,
-    h('div', { class: 'pair' }, some(t('avoid', 'evita'), list(n.avoid), until), some(t('prefer', 'prefiere'), list(n.prefer))),
-    (tx(n.hydration) || list(n.notes).length > 0 || n.next_visit) && h('div', { class: 'tiles' },
-      tx(n.hydration) && card('', h('p', { class: 'label' }, t('hydration', 'hidratación')), h('p', { class: 'lead' }, tx(n.hydration))),
-      list(n.notes).length > 0 && card('', h('p', { class: 'label' }, t('notes from your team', 'notas de tu equipo')), list(n.notes).map(x => h('p', {}, x))),
-      n.next_visit && card('', h('p', { class: 'label' }, t('next nutrition visit', 'próxima cita de nutrición')), h('p', { class: 'lead' }, fmtDate(n.next_visit)))) )];
+  const n = recs('nutrition').sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))[0];
+  const measured = recs('indicator').filter(x => x.study === 'body' && x.value !== null && x.value !== undefined && x.value !== '');
+  const goals = recs('goal');
+  const allSupps = recs('supplement').filter(x => !x.end || x.end >= now());
+  const habits = allSupps.filter(x => x.type === 'habit');
+  const nutritionalSupps = allSupps.filter(x => (x.type || 'supplement') === 'supplement');
+
+  const top = head(t('nutrition & movement', 'nutrición y movimiento'), t('your personal nutrition journey', 'tu nutrición personal'));
+  const bodyCards = matchBodyTiles(measured, goals);
+
+  if (!n && !bodyCards.length && !habits.length) {
+    return [top, calmly(
+      t('Your team is preparing your nutrition plan', 'Tu equipo está preparando tu plan de nutrición'),
+      t('Your goal, meals, food map and body composition will appear here.', 'Aquí aparecerán tu meta, horarios de comida, mapa de alimentos e indicadores corporales.'))];
+  }
+
+  /* 00. META PRINCIPAL + 4 INDICADORES CORPORALES */
+  const latestBodyDate = measured.map(x => x.date).filter(Boolean).sort().at(-1);
+  const remeasureNote = bodyCards.map(b => tx(b.goal?.remeasure)).find(Boolean);
+  const goalHero = (tx(n?.goal) || bodyCards.length > 0) && card('nutrition-hero stack',
+    h('div', { class: 'between hero-meta-row' },
+      h('p', { class: 'label' }, [t('your goal', 'tu meta'), remeasureNote].filter(Boolean).join(' · ')),
+      latestBodyDate && h('span', { class: 'muted small' }, `InBody · ${shortDate(latestBodyDate)}`)),
+    tx(n?.goal) && h('h2', { class: 'nutrition-headline' }, tx(n.goal)),
+    bodyCards.length > 0 && h('div', { class: 'body-grid n' + bodyCards.length }, bodyCards.map(({ item, label, goal }) => {
+      const { val, unit } = compactReading(item);
+      const targetStr = tx(goal?.target)
+        ? tx(goal.target).split('→').at(-1).trim()
+        : goalText(item);
+      const track = scale(item, true, tx(goal?.target) || '');
+      const prev = item.series?.length >= 2 ? item.series[0]?.value : null;
+      const curNum = typeof item.value === 'number' ? item.value : null;
+      const deltaStr = typeof prev === 'number' && typeof curNum === 'number' && prev !== curNum
+        ? `${curNum > prev ? '+' : ''}${num(Math.round((curNum - prev) * 10) / 10)} ${unit}`
+        : (item.date ? shortDate(item.date) : '');
+
+      return h('button', { type: 'button', class: 'body-tile', onclick: () => openIndicator(item) },
+        h('span', { class: 'label' }, label),
+        h('span', { class: 'body-val num' }, val, unit && h('span', { class: 'body-unit' }, ' ' + unit)),
+        track || h('span', { class: 'scale-spacer' }),
+        h('span', { class: 'body-foot small' },
+          h('span', { class: 'muted' }, deltaStr),
+          targetStr && h('strong', {}, t('goal ', 'meta ') + targetStr)));
+    })));
+
+  /* 01. HORARIOS DE COMIDA EN TARJETAS HORIZONTALES (solo detalle de la comida seleccionada) */
+  const meals = [...(n?.meals || [])].sort((a, b) => tx(a.time).localeCompare(tx(b.time)));
+  let pickedMeal = 0;
+  const mealsSection = meals.length > 0 && live('stack', up => {
+    const active = meals[pickedMeal] || meals[0];
+    const parts = list(active.text).flatMap(x => x.split(/\n|;\s+/)).map(x => x.trim()).filter(Boolean);
+    return [
+      sectionLabel(t("01 · today's meals", '01 · tus comidas de hoy'), t('by your nutritionist', 'por tu nutriólogo')),
+      card('meals-card stack',
+        h('div', { class: 'meals-strip', role: 'group', 'aria-label': t('Meals', 'Comidas') }, meals.map((m, i) => h('button', {
+          type: 'button', class: 'meal-btn', 'data-k': 'meal-' + i,
+          'aria-pressed': String(pickedMeal === i),
+          onclick: () => { pickedMeal = i; up(); }
+        },
+          h('span', { class: 'meal-time num' }, tx(m.time) || `0${i + 1}`),
+          h('span', { class: 'meal-title' }, tx(m.name))))),
+        h('div', { class: 'meal-detail stack fade', 'aria-live': 'polite' },
+          h('h3', { class: 'meal-detail-title' }, tx(active.name)),
+          parts.length > 1
+            ? h('div', { class: 'chips' }, parts.map(p => h('span', { class: 'chip meal-pill' }, p)))
+            : h('p', {}, tx(active.text))))
+    ];
+  });
+
+  /* 02. MAPA DE ALIMENTOS POR CATEGORÍAS (mostrar únicamente la categoría seleccionada) */
+  const rawAvoid = list(n?.avoid);
+  const additives = rawAvoid.filter(x => /^aditivos\s*:/i.test(x));
+  const mainAvoid = additives.length ? rawAvoid.filter(x => !/^aditivos\s*:/i.test(x)) : rawAvoid;
+  const rawPrefer = list(n?.prefer);
+  const untilLabel = n?.avoid_until
+    ? (n.avoid_until >= now() ? t('until ', 'hasta ') : t('was until ', 'era hasta ')) + shortDate(n.avoid_until)
+    : t('in your current plan', 'en tu plan actual');
+
+  const foodCategories = [
+    mainAvoid.length > 0 && ['avoid', t('Avoid', 'Evitar'), untilLabel, mainAvoid.map(splitFoodEntry)],
+    additives.length > 0 && ['additives', t('Additives', 'Aditivos'), t('check labels', 'revisa la etiqueta'), additives.map(x => splitFoodEntry(x.replace(/^aditivos\s*:\s*/i, '')))],
+    rawPrefer.length > 0 && ['prefer', t('Prefer', 'Favorecer'), t('prioritize daily', 'prioriza en tu día'), rawPrefer.map(splitFoodEntry)],
+  ].filter(Boolean);
+
+  let pickedCat = foodCategories[0]?.[0] || 'avoid', pickedFood = 0;
+  const foodMapSection = foodCategories.length > 0 && live('stack', up => {
+    const curCat = foodCategories.find(([k]) => k === pickedCat) || foodCategories[0];
+    const entries = curCat[3];
+    if (pickedFood >= entries.length) pickedFood = 0;
+    const selectedEntry = entries[pickedFood];
+
+    return [
+      sectionLabel(t('02 · your food map', '02 · tu mapa de alimentos')),
+      card('food-map-card stack',
+        h('div', { class: 'food-cats', role: 'group', 'aria-label': t('Food categories', 'Categorías de alimentos') },
+          foodCategories.map(([key, name, sub, arr], idx) => h('button', {
+            type: 'button',
+            class: 'food-cat-btn' + (idx === 0 ? ' is-primary' : '') + (curCat[0] === key ? ' is-selected' : ''),
+            'data-k': 'fcat-' + key,
+            'aria-pressed': String(curCat[0] === key),
+            onclick: () => { pickedCat = key; pickedFood = 0; up(); }
+          },
+            h('span', { class: 'food-cat-num num' }, String(arr.length)),
+            h('span', { class: 'food-cat-copy' },
+              h('strong', { class: 'block' }, name),
+              h('span', { class: 'muted small block' }, sub))))),
+        h('div', { class: 'chips food-pills' }, entries.map((entry, idx) => h('button', {
+          type: 'button', class: 'chip food-pill', 'data-k': 'fp-' + curCat[0] + '-' + idx,
+          'aria-pressed': String(pickedFood === idx),
+          onclick: () => { pickedFood = idx; up(); }
+        }, h('i', { class: 'pill-dot', 'aria-hidden': 'true' }), entry.short))),
+        selectedEntry && h('div', { class: 'food-explain between' },
+          h('strong', {}, selectedEntry.short.replace(/…$/, '')),
+          h('span', { class: 'muted' }, selectedEntry.detail || selectedEntry.full)))
+    ];
+  });
+
+  /* 03. PROTEÍNA, ENERGÍA, AGUA Y SUPLEMENTACIÓN + REGLAS */
+  const { protein, kcal } = extractDailyMetrics(n);
+  const dailyTiles = [
+    protein && card('daily-tile stack',
+      h('p', { class: 'label' }, t('protein', 'proteína')),
+      h('p', { class: 'daily-num num' }, protein, h('span', { class: 'body-unit' }, ' g')),
+      h('p', { class: 'muted small' }, t('daily target', 'meta diaria'))),
+    kcal && card('daily-tile stack',
+      h('p', { class: 'label' }, t('energy', 'energía')),
+      h('p', { class: 'daily-num num' }, kcal, h('span', { class: 'body-unit' }, ' kcal')),
+      h('p', { class: 'muted small' }, t('daily intake', 'ingesta diaria'))),
+    tx(n?.hydration) && card('daily-tile stack',
+      h('p', { class: 'label' }, t('water', 'agua')),
+      h('p', { class: tx(n.hydration).length > 18 ? 'lead2' : 'daily-num num' }, briefText(n.hydration, 44)),
+      tx(n.hydration).length > 44 ? h('p', { class: 'muted small' }, tx(n.hydration)) : h('p', { class: 'muted small' }, t('daily hydration', 'hidratación diaria'))),
+    nutritionalSupps.length > 0 && h('button', {
+      type: 'button', class: 'card daily-tile stack text-left',
+      onclick: () => nutritionalSupps.length === 1
+        ? modal(tx(nutritionalSupps[0].name), tx(nutritionalSupps[0].dose) && h('p', {}, tx(nutritionalSupps[0].dose)), tx(nutritionalSupps[0].why) && h('p', { class: 'muted' }, tx(nutritionalSupps[0].why)))
+        : S.go('plan')
+    },
+      h('p', { class: 'label' }, t('supplementation', 'suplementación')),
+      h('p', { class: 'daily-num num' }, nutritionalSupps.length === 1 ? briefText(nutritionalSupps[0].name, 22) : String(nutritionalSupps.length)),
+      h('p', { class: 'muted small' }, nutritionalSupps.length === 1
+        ? (briefText(nutritionalSupps[0].dose, 36) || t('daily supplement', 'suplemento diario'))
+        : t('active supplements · see in Plan', 'suplementos activos · ver en Plan'))),
+  ].filter(Boolean);
+
+  const noteRules = list(n?.notes).flatMap(x => x.split(/\.\s+(?=[A-ZÁÉÍÓÚÑ0-9])/)).map(x => x.trim().replace(/\.$/, '')).filter(Boolean);
+  const dailySection = (dailyTiles.length > 0 || noteRules.length > 0) && h('section', { class: 'stack' },
+    sectionLabel(t('03 · every day', '03 · todos los días')),
+    dailyTiles.length > 0 && h('div', { class: 'daily-grid n' + dailyTiles.length }, dailyTiles),
+    noteRules.length > 0 && card('rules-card stack',
+      h('p', { class: 'label' }, t('guidelines from your team', 'reglas y notas de tu equipo')),
+      h('div', { class: 'chips' }, noteRules.map(rule => h('span', { class: 'chip still rule-chip' }, rule)))));
+
+  /* 04. ENTRENAMIENTO SEMANAL */
+  const training = trainingSection(habits);
+
+  /* 05. MEDIDAS, HÁBITOS Y RESTRICCIONES EN TARJETAS CERRADAS */
+  const restHabits = habits.filter(h => !WORKOUT_RE.test([tx(h.name), tx(h.dose)].join(' ')) && !h.days?.length);
+  const shownHabits = restHabits.length > 0 ? restHabits : habits;
+
+  const measuresFold = measured.length > 0 && fold(
+    h('span', { class: 'fold-heading' },
+      h('span', { class: 'label block' }, t('measurements', 'medidas')),
+      h('span', { class: 'lead block' }, t('Your measurements', 'Tus medidas')),
+      h('span', { class: 'muted small block' }, t(`${measured.length} indicators`, `${measured.length} medidas`))),
+    null,
+    h('ul', { class: 'rows' }, measured.map(m => {
+      const { val, unit } = compactReading(m);
+      return h('li', {}, h('button', { type: 'button', class: 'line', onclick: () => openIndicator(m) },
+        h('span', { class: 'grow' }, tx(m.name), m.date && h('span', { class: 'muted small block' }, shortDate(m.date))),
+        h('span', { class: 'num' }, val, unit && ` ${unit}`),
+        icon('right')));
+    })));
+
+  const habitsFold = shownHabits.length > 0 && fold(
+    h('span', { class: 'fold-heading' },
+      h('span', { class: 'label block' }, t('habits', 'hábitos')),
+      h('span', { class: 'lead block' }, t('Rest & daily habits', 'Descanso y hábitos')),
+      h('span', { class: 'muted small block' }, t(`${shownHabits.length} habits`, `${shownHabits.length} hábitos`))),
+    null,
+    h('ul', { class: 'rows' }, shownHabits.map(x => h('li', { class: 'supp' },
+      h('p', { class: 'lead' }, tx(x.name)),
+      (tx(x.dose) || x.time) && h('p', { class: 'muted small' }, [tx(x.dose), x.time && moment(x.time)].filter(Boolean).join(' · ')),
+      tx(x.why) && h('p', { class: 'muted small' }, tx(x.why))))));
+
+  const hasRestrictionsBox = rawAvoid.length > 0 || rawPrefer.length > 0 || n?.next_visit;
+  const restrictionsFold = hasRestrictionsBox && fold(
+    h('span', { class: 'fold-heading' },
+      h('span', { class: 'label block' }, t('summary', 'restricciones')),
+      h('span', { class: 'lead block' }, n?.next_visit ? t('Restrictions & next visit', 'Restricciones y cita') : t('Complete food list', 'Lista completa del plan')),
+      h('span', { class: 'muted small block' }, [
+        rawAvoid.length && t(`${rawAvoid.length} to avoid`, `${rawAvoid.length} a evitar`),
+        n?.next_visit && shortDate(n.next_visit)
+      ].filter(Boolean).join(' · '))),
+    null,
+    h('div', { class: 'stack' },
+      n?.next_visit && h('p', {}, h('strong', {}, t('Next nutrition visit: ', 'Próxima cita de nutrición: ')), fmtDate(n.next_visit)),
+      rawAvoid.length > 0 && h('div', { class: 'stack tight-stack' },
+        h('p', { class: 'label' }, t('Avoid', 'Evitar') + (n?.avoid_until ? ` · ${untilLabel}` : '')),
+        h('ul', { class: 'prep' }, rawAvoid.map(x => h('li', {}, x)))),
+      rawPrefer.length > 0 && h('div', { class: 'stack tight-stack' },
+        h('p', { class: 'label' }, t('Prefer', 'Preferir')),
+        h('ul', { class: 'prep' }, rawPrefer.map(x => h('li', {}, x))))));
+
+  const bottomFolds = [measuresFold, habitsFold, restrictionsFold].filter(Boolean);
+
+  return [top, h('div', { class: 'stack rise sections nutrition-sections' },
+    goalHero,
+    mealsSection,
+    foodMapSection,
+    dailySection,
+    training,
+    bottomFolds.length > 0 && h('div', { class: 'bottom-folds n' + bottomFolds.length }, bottomFolds))];
 }
