@@ -459,3 +459,31 @@ body .ind .between { overflow-wrap:anywhere }
   .profile .row .mid { font-size:26px; font-weight:500 }
   .profile .card .mid { font-size:32px; font-weight:500 }
 }
+
+/* Longevity Journey. Keep the plan readable even when the clinic has not set dates. */
+.plan-overview,.phase-list,.peptide-list,.finding-list {
+  display:grid; gap:16px; grid-template-columns:minmax(0,1fr); align-items:start
+}
+.plan-overview { align-items:center; gap:24px }
+.plan-overview .arc + div { margin-top:0 }
+.plan-overview .chip { color:white; padding-block:6px }
+.plan-overview h2 { font-size:24px; font-weight:400 }
+.objectives { border-top:1px solid var(--line); padding-top:14px }
+.objectives .prep { gap:8px }
+.phase-list { align-items:stretch }
+.phase-body { display:grid; gap:10px; align-content:start }
+.phase-body h3 { font-size:18px; font-weight:500 }
+.phase-body[aria-current] { outline:2px solid var(--priority) }
+.phase-body p,.daily p,.peptide-card p,.finding-row p,.objectives li { white-space:pre-line }
+[data-page=plan] .area .num { white-space:normal; text-align:right }
+[data-page=plan] .inner .line { padding:12px 0 }
+[data-page=plan] .inner .num { max-width:36%; text-align:right; font-size:13px }
+[data-page=plan] .daily>div { flex:1 1 290px; min-width:0 }
+[data-page=plan] .daily .small { font-size:14px; margin-top:6px }
+[data-page=plan] .four { grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr)) }
+[data-page=plan] .pair>:only-child { grid-column:1/-1 }
+@media(min-width:720px) {
+  .plan-overview:has(.arc) { grid-template-columns:minmax(240px,.65fr) minmax(0,1.35fr) }
+  .phase-list,.finding-list { grid-template-columns:repeat(auto-fit,minmax(min(288px,100%),1fr)) }
+  .peptide-list { grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)) }
+}
