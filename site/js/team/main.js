@@ -1,7 +1,7 @@
 /* Shell of the staff platform: session, menu, router, language and the first password. */
 import { hello } from '/insider-key-prueba/js/welcome.js';
 import { h, s, $, t, api, getLang, setLang } from '../core.js';
-import { app, can, has, run, avatar, errText, empty } from './ui.js';
+import { app, can, has, run, avatar, errText, empty, wholeName } from './ui.js';
 import { opt } from './schema.js';
 import { pending, mayLeave, closeForms } from './forms.js';
 import { patientsPage, patientPage } from './patient.js';
@@ -11,8 +11,8 @@ import { studioPage } from './studio.js';
 const MENU = {
   today: [['Today', 'Hoy'], todayPage, 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18'],
   patients: [['Patients', 'Pacientes'], patientsPage, 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.6 2.6-6 6-6s6 2.4 6 6M16 4.5a3.5 3.5 0 0 1 0 6.200M17.500 14.300c2.200.7 3.500 2.800 3.500 5.700'],
-  board: [['Control Board', 'Tablero de control'], boardPage, 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z'],
-  lab: [['Lab Inbox', 'Estudios recibidos'], labPage, 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8'],
+  board: [['Control Board', 'Tablero'], boardPage, 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z'],
+  lab: [['Studies', 'Estudios'], labPage, 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8'],
   studio: [['Longevity Journey Studio', 'Longevity Journey Studio'], studioPage, 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3'],
   schedule: [['Schedule', 'Agenda'], schedulePage, 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],
   alerts: [['Alerts', 'Avisos'], alertsPage, 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'],
@@ -21,6 +21,9 @@ const MENU = {
   reports: [['Reports', 'Reportes'], reportsPage, 'M4 20h16M6 16l4-5 3 3 5-7'],
   settings: [['Settings', 'Ajustes'], settingsPage, 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4'],
 };
+/* What is used every day stays in sight; the rest waits under More. */
+const DAILY = ['today', 'patients', 'schedule', 'lab', 'alerts'], TABS = ['today', 'patients', 'schedule', 'alerts'];
+const DOTS = 'M5 12h.01M12 12h.01M19 12h.01';
 const icon = d => s('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true' }, s('path', { d }));
 let main, last = '';
 
@@ -31,23 +34,29 @@ function langSwitch() {
 const logout = b => run(b, async () => { await api('POST', '/logout'); location.replace('/insider-key-prueba/'); });
 
 function shell() {
-  const m = app.me, close = () => { document.body.classList.remove('menu-open'); burger.setAttribute('aria-expanded', 'false'); };
-  const burger = h('button', { type: 'button', class: 'burger', 'aria-expanded': 'false', 'aria-controls': 'side', 'aria-label': t('Menu', 'Menú'), onclick: () => { const on = document.body.classList.toggle('menu-open'); burger.setAttribute('aria-expanded', String(on)); if (on) $('#side a, #side button')?.focus(); } }, h('i'), h('i'));
+  const m = app.me, menu = m.menu.filter(k => MENU[k]), brief = menu.length > 6, first = brief ? DAILY.filter(k => menu.includes(k)) : menu, rest = menu.filter(k => !first.includes(k)), low = (brief ? TABS : menu.slice(0, 4)).filter(k => menu.includes(k));
+  const close = () => { document.body.classList.remove('menu-open'); burger.setAttribute('aria-expanded', 'false'); };
+  const badge = k => (k === 'alerts' ? h('small', { class: 'count num', hidden: true }) : null), entry = k => h('a', { href: '#/' + k, 'data-k': k, onclick: close }, icon(MENU[k][2]), h('span', { class: 'grow' }, t(...MENU[k][0])), badge(k));
+  const burger = h('button', { type: 'button', class: 'burger', 'aria-expanded': 'false', 'aria-controls': 'side', onclick: () => { const on = document.body.classList.toggle('menu-open'); burger.setAttribute('aria-expanded', String(on)); if (on) $('#side a, #side button')?.focus(); } }, icon(DOTS), h('span', {}, t('Menu', 'Menú')));
+  const others = rest.length ? h('details', { class: 'more-menu', ontoggle: () => mark(now) }, h('summary', {}, icon(DOTS), h('span', { class: 'grow' }, t('More', 'Más'))), rest.map(entry)) : null;
   main = h('main', { id: 'main', tabindex: '-1' });
-  $('#app').replaceChildren(h('a', { class: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, t('Go to content', 'Ir al contenido')),
-    h('div', { class: 'topbar' }, burger, h('img', { src: '/insider-key-prueba/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 })), h('div', { class: 'veil', onclick: close }),
+  $('#app').replaceChildren(h('a', { class: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, t('Go to content', 'Ir al contenido')), h('div', { class: 'veil', onclick: close }),
     h('aside', { id: 'side', onkeydown: e => { if (e.key === 'Escape') { close(); burger.focus(); } } }, h('div', { class: 'brand' }, h('img', { src: '/insider-key-prueba/img/symbol.png', alt: '', width: 503, height: 365 }), h('img', { class: 'word', src: '/insider-key-prueba/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 })),
-      h('nav', { 'aria-label': t('Sections', 'Secciones') }, h('i', { class: 'glide', 'aria-hidden': 'true' }), m.menu.filter(k => MENU[k]).map(k => h('a', { href: '#/' + k, 'data-k': k, onclick: close }, icon(MENU[k][2]), h('span', { class: 'grow' }, t(...MENU[k][0])), k === 'alerts' ? h('small', { class: 'count num', hidden: true }) : null))),
-      h('div', { class: 'me' }, h('div', { class: 'row' }, avatar(m.name), h('div', {}, h('strong', {}, m.name), h('span', { class: 'muted block' }, opt('role', m.role)))), langSwitch(), h('button', { type: 'button', class: 'btn2 sm', onclick: e => logout(e.currentTarget) }, t('Sign out', 'Cerrar sesión')))), main);
+      h('nav', { 'aria-label': t('Sections', 'Secciones') }, h('i', { class: 'glide', 'aria-hidden': 'true' }), first.map(entry), others),
+      h('details', { class: 'me' }, h('summary', {}, avatar(m.name), h('span', { class: 'grow' }, h('strong', { class: 'block' }, m.name), m.name === opt('role', m.role) ? null : h('span', { class: 'muted block' }, opt('role', m.role)))), langSwitch(), h('button', { type: 'button', class: 'btn2 sm', onclick: e => logout(e.currentTarget) }, t('Sign out', 'Cerrar sesión')))), main,
+    h('nav', { class: 'tabs', 'aria-label': t('Quick sections', 'Secciones rápidas') }, low.map(k => h('a', { href: '#/' + k, 'data-k': k, onclick: close }, icon(MENU[k][2]), h('span', {}, t(...MENU[k][0])), badge(k))), burger));
   document.body.classList.remove('menu-open'); if (has('alerts')) alertCount();
 }
 /* The number next to Alerts; it is silent when it cannot be read. */
-async function alertCount(n) { const c = $('#side .count'); if (!c) return; try { n ??= (await api('GET', '/alerts')).alerts.length; c.textContent = n; c.hidden = !n; } catch { c.hidden = true; } }
+async function alertCount(n) { const all = document.querySelectorAll('.count'); if (!all.length) return; try { n ??= (await api('GET', '/alerts')).alerts.length; } catch { n = 0; } for (const c of all) { c.textContent = n; c.hidden = !n; } }
 app.alertCount = alertCount;
 
+let now = '';
 function mark(k) {
-  const nav = $('#side nav'), g = $('.glide', nav); for (const a of nav.querySelectorAll('a')) a.dataset.k === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  const a = nav.querySelector('[aria-current]'); g.hidden = !a; if (a) { g.style.transform = `translateY(${a.offsetTop}px)`; g.style.height = a.offsetHeight + 'px'; }
+  now = k; const nav = $('#side nav'), g = $('.glide', nav); if (!g) return;
+  for (const a of document.querySelectorAll('#side nav a, .tabs a')) a.dataset.k === k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  const a = nav.querySelector('[aria-current]'), more = $('.more-menu', nav); if (a && more?.contains(a) && !more.dataset.seen) { more.dataset.seen = '1'; more.open = true; }
+  g.hidden = !a || !a.offsetHeight; if (!g.hidden) { g.style.transform = `translateY(${a.offsetTop}px)`; g.style.height = a.offsetHeight + 'px'; }
 }
 async function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } }), menu = app.me.menu, [name = '', id, tab] = parts, key = name || menu[0];
@@ -84,13 +93,12 @@ addEventListener('hashchange', async () => {
   route();
 });
 const PLACE = { physician: ['to your practice', 'a tu consulta'], clinical_assistant: ['to your clinic day', 'a tu día en la clínica'], insider_guide: ['to your patients’ journeys', 'al camino de tus pacientes'] };
-const ROLE_NAMES = { clinical_assistant: 'Clinical Assistant', insider_guide: 'Insider Guide', admin_finance: 'Administration & Finance', front_desk: 'Front Desk' };
 async function start() {
   try { app.me = await api('GET', '/me'); }
   catch (e) { if (e.status === 401) return; hello.close(); return $('#app').replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'card stack solo', role: 'alert' }, h('p', { class: 'err' }, errText(e)), h('button', { type: 'button', class: 'btn', onclick: start }, t('Try again', 'Intentar de nuevo'))))); }
   if (app.me.role === 'patient') return location.replace('/insider-key-prueba/app.html');
   setLang(app.me.lang); if (app.me.must_change) { hello.close(); return firstPassword(); }
-  const own = app.me.name === opt('role', app.me.role) || app.me.name === ROLE_NAMES[app.me.role]; hello.name(app.me.name, t(...(PLACE[app.me.role] || ['to your space', 'a tu espacio'])), own); await hello.open();
+  hello.name(app.me.name, t(...(PLACE[app.me.role] || ['to your space', 'a tu espacio'])), wholeName(app.me)); await hello.open();
   shell(); if (!main.childElementCount) route();
 }
 start();

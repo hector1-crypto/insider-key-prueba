@@ -30,15 +30,15 @@ function draw(problem = '') {
     catch (x) { err.textContent = x.status === 429 ? t('Too many attempts. For your safety, wait 15 minutes and try again.', 'Demasiados intentos. Por tu seguridad, espera 15 minutos y vuelve a intentar.') : x.status || x.plain ? x.message : t('There is no connection. Check your internet and try again.', 'No hay conexión. Revisa tu internet e intenta de nuevo.'); }
     send.disabled = false;
   } },
-    h('div', {}, h('h1', {}, fresh ? t('create your password', 'crea tu contraseña') : t('welcome', 'te damos la bienvenida')),
+    h('div', {}, h('h1', {}, fresh ? t('create your password', 'crea tu contraseña') : t('Welcome', 'Te damos la bienvenida')),
       h('p', { class: 'muted' }, fresh ? t('Your first password was temporary. Choose one that only you know.', 'Tu primera contraseña era temporal. Elige una que solo tú conozcas.') : t('Sign in with the account your clinic gave you.', 'Entra con la cuenta que te dio tu clínica.'))),
     fresh ? [!typed && secret('current', t('Temporary password', 'Contraseña temporal'), 'current-password'),
       secret('next', t('New password', 'Contraseña nueva'), 'new-password', t('At least 10 characters.', 'Mínimo 10 caracteres.')), secret('again', t('Repeat the new password', 'Repite la contraseña nueva'), 'new-password')]
       : [h('label', { class: 'field' }, h('span', {}, t('User', 'Usuario')), h('input', { name: 'user', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, maxlength: 120, value: keep.user || '', oninput: e => { keep.user = e.target.value; } })),
         secret('password', t('Password', 'Contraseña'), 'current-password')],
-    err, send, !fresh && h('p', { class: 'muted small' }, t('Forgot your password? Your Insider Guide can give you a new one.', '¿Olvidaste tu contraseña? Tu Insider Guide te da una nueva.')),
+    err, send, !fresh && h('p', { class: 'muted small' }, t('Forgot your password? Ask your Insider Guide.', '¿Olvidaste tu contraseña? Pregúntale a tu Insider Guide.')),
     fresh && h('button', { type: 'button', class: 'link', onclick: async () => { await api('POST', '/logout').catch(() => {}); step = 'in'; typed = ''; for (const k in keep) delete keep[k]; draw(); } }, t('Use another account', 'Usar otra cuenta')));
-  $('#gate').replaceChildren(h('div', { class: 'gate-in rise' }, h('img', { class: 'gate-logo', src: '/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 }), form,
+  $('#gate').replaceChildren(h('div', { class: 'gate-in rise' }, h('div', { class: 'gate-mark' }, h('div', { class: 'hello-mark' }, h('img', { src: '/img/symbol.png', alt: '', width: 503, height: 365 })), h('img', { class: 'gate-logo', src: '/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 })), form,
     langSwitch(l => { picked = true; setLang(l); draw(err.textContent && t('Check your details and try again.', 'Revisa tus datos e intenta de nuevo.')); })));
 }
 

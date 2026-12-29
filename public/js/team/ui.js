@@ -19,7 +19,7 @@ export function say(text) { toast(text); const open = [...document.querySelector
 
 export const empty = (text, ...action) => h('div', { class: 'empty stack' }, h('p', {}, text), action);
 export const head = (title, ...right) => h('div', { class: 'sec-head' }, h('h2', {}, title), h('div', { class: 'chips' }, right));
-export const pageHead = (label, title, ...right) => h('header', { class: 'page-head' }, h('div', {}, h('p', { class: 'label' }, label), h('h1', { tabindex: '-1' }, title)), h('div', { class: 'chips' }, right));
+export const pageHead = (label, title, ...right) => h('header', { class: 'page-head' }, h('div', {}, label ? h('p', { class: 'label' }, label) : null, h('h1', { tabindex: '-1' }, title)), h('div', { class: 'chips' }, right));
 export const small = (text, onclick, cls = '') => h('button', { type: 'button', class: 'btn2 sm ' + cls, onclick }, text);
 export const chip = (text, cls = '') => h('span', { class: 'tag ' + cls }, text);
 export const dot = (text, cls = '') => h('span', { class: 'st ' + cls }, text);
@@ -28,6 +28,9 @@ export const dots = (...a) => a.map(tx).filter(Boolean).join(' · ');
 const TITLE = /^(dra?|lic|ing|mtr[oa])\.?$/i;
 export const firstName = n => { const w = String(n || '').split(/\s+/); return w.slice(0, TITLE.test(w[0]) ? 2 : 1).join(' '); };
 export const initials = n => String(n || '').split(/\s+/).filter(w => w && !TITLE.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '·';
+/* Accounts named after their role (or numbered, like "Doctor Insiders 1") are called by their whole name. */
+export const ROLE_NAMES = { clinical_assistant: 'Clinical Assistant', insider_guide: 'Insider Guide', admin_finance: 'Administration & Finance', front_desk: 'Front Desk' };
+export const wholeName = m => m.name === opt('role', m.role) || m.name === ROLE_NAMES[m.role] || /\d$/.test(m.name);
 export const avatar = n => h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(n));
 export const patientState = p => h('span', { class: 'chips tight' }, chip(opt('patstate', p.state), 'solid'), p.paused ? chip(t('Paused', 'En pausa'), 'warn') : null);
 const TONE = { active: 'optimal', paused: 'important', to_confirm: 'improve', confirmed: 'optimal', change_requested: 'important', done: 'optimal', paid: 'optimal', overdue: 'priority', due: 'improve', received: 'improve', reviewed: 'optimal', high: 'priority', mid: 'important', low: 'improve' };
@@ -41,7 +44,17 @@ export function visibility(rec, internal) {
   if (internal) return chip(t('Team only', 'Solo equipo'), 'off');
   return rec.status === 'published' ? chip(t('Published', 'Publicado'), 'pub') : chip(t('Draft', 'Borrador'), 'draft');
 }
-export const flagBox = (texts, title) => h('div', { class: 'flag', role: 'note' }, h('strong', {}, title || t('Needs review', 'Requiere revisión')), h('ul', {}, texts.map(x => h('li', {}, tx(x?.text ?? x)))));
+/* Closed, it only says how many things there are. */
+export const fold = (title, extra, ...kids) => h('details', { class: 'card fold' }, h('summary', {}, h('span', {}, title), extra ? h('small', { class: 'num' }, extra) : null), kids);
+export const flagBox = (texts, title) => { const f = fold(title || t('Needs review', 'Requiere revisión'), texts.length, h('ul', {}, texts.map(x => h('li', {}, oneLang(x?.text ?? x))))); f.classList.add('flag'); return f; };
+/* Notes written as "English / Español" show only the language in use. */
+const oneLang = x => { const s = tx(x), p = String(s ?? '').split(' / '); return p.length === 2 ? t(p[0], p[1]) : s; };
+export const flagLine = text => (text ? h('p', { class: 'st important flagline' }, h('span', {}, oneLang(text))) : null);
+/* The first ones, and the rest with one touch. keep remembers the choice when the page is drawn again. */
+export function someOf(list, row, { few = 8, cls = 'list', keep = {}, key = 'all' } = {}) {
+  const box = h('div', { class: 'stack' }), draw = () => box.replaceChildren(...[h('ul', { class: cls }, (keep[key] ? list : list.slice(0, few)).map(row)), list.length > few ? h('button', { type: 'button', class: 'btn2 sm more', onclick: () => { keep[key] = !keep[key]; draw(); $('.more', box)?.focus({ preventScroll: true }); } }, keep[key] ? t('Show less', 'Ver menos') : t(`Show all ${list.length}`, `Ver los ${list.length}`)) : null].filter(Boolean));
+  draw(); return box;
+}
 
 /* Loading, error with retry, then content. Late answers from a page already left are dropped. */
 export async function load(box, ask, draw) {
@@ -112,7 +125,7 @@ export function pills(items, current, pick, label) {
   const move = () => { const b = box.querySelector('[aria-selected=true]'); if (!b || !b.offsetWidth) return; glide.style.width = b.offsetWidth + 'px'; glide.style.height = b.offsetHeight + 'px'; glide.style.transform = `translate(${b.offsetLeft}px,${b.offsetTop}px)`; box.classList.add('ready'); };
   const set = k => { for (const b of box.querySelectorAll('button')) { const on = b.dataset.k === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on) box.scrollTo({ left: b.offsetLeft - 40, behavior: 'smooth' }); } move(); };
   box.addEventListener('keydown', e => { const all = [...box.querySelectorAll('button')], i = all.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && i >= 0) { e.preventDefault(); const b = all[(i + d + all.length) % all.length]; b.focus(); b.click(); } });
-  new ResizeObserver(move).observe(box); return box;
+  let seen = false; new ResizeObserver(() => { move(); if (!seen) { seen = true; const b = box.querySelector('[aria-selected=true]'); if (b && b.offsetLeft + b.offsetWidth > box.clientWidth - 24) box.scrollLeft = b.offsetLeft - 40; } }).observe(box); return box;
 }
 export const pillsSmall = (...a) => { const p = pills(...a); p.classList.add('phone-nav'); return p; };
 export const tile = (d, cls = '') => h('span', { class: 'tile ' + cls }, h('small', {}, fmtDate(d, { month: 'short' })), h('b', { class: 'num' }, fmtDate(d, { day: 'numeric' })));

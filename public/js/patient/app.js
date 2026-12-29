@@ -1,7 +1,7 @@
 /* Patient portal: loads what the server allows, draws one page at a time and keeps the bottom navigation. */
 import { h, $, t, tx, api, setLang } from '/js/core.js';
 import { S, load, sees } from './state.js';
-import { keepFocus, card, langSwitch } from './ui.js';
+import { keepFocus, card, langSwitch, icon } from './ui.js';
 import { signOut } from './me.js';
 import today, { firstName } from './today.js';
 import plan from './plan.js';
@@ -21,7 +21,7 @@ S.go = (to, arg) => { if (!allowed(to)) return; S.arg = arg; if (location.hash =
 function slide() { const b = $('[aria-current]', nav), pill = $('.pill', nav); if (!pill) return; pill.hidden = !b; if (b) { pill.style.width = b.offsetWidth + 'px'; pill.style.transform = `translateX(${b.offsetLeft}px)`; } }
 function bottom() {
   const keys = Object.keys(PAGES).filter(k => k !== 'me' && sees(k)), sign = keys + t('en', 'es');
-  if (shown !== sign) { shown = sign; nav.setAttribute('aria-label', t('Sections', 'Secciones')); nav.replaceChildren(h('i', { class: 'pill', 'aria-hidden': 'true' }), ...keys.map(k => h('a', { href: '#' + k, 'data-k': 'nav' + k }, t(PAGES[k][1], PAGES[k][2])))); }
+  if (shown !== sign) { shown = sign; nav.setAttribute('aria-label', t('Sections', 'Secciones')); nav.replaceChildren(h('i', { class: 'pill', 'aria-hidden': 'true' }), ...keys.map(k => h('a', { href: '#' + k, 'data-k': 'nav' + k }, icon(k), t(PAGES[k][1], PAGES[k][2])))); }
   nav.querySelectorAll('a').forEach(a => { if (a.hash === '#' + S.page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   nav.hidden = false; slide();
 }

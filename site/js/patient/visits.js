@@ -1,8 +1,9 @@
 import { h, t, tx, fmtDate, modal } from '/insider-key-prueba/js/core.js';
 import { recs, now, add, between, dow, byDate, upcoming, past, over, act, list, send } from './state.js';
-import { head, card, title, empty, cols, icon, live, chips, ask, area, calm } from './ui.js';
+import { head, card, cols, icon, live, chips, link, ask, area, calm } from './ui.js';
 import { visitState, shortDate, longDate } from './words.js';
 
+const FEW = 5;
 let picked = null, month = innerWidth >= 720, tab = 'next', stop = null, celebrated = '';
 const dots = d => recs('appointment').filter(a => a.date === d && a.state !== 'cancelled').length + recs('session').filter(x => x.date === d).length;
 const festive = d => (/-12-2[456]$/.test(d) ? 'snow' : /-(12-31|01-01)$/.test(d) ? 'gold' : '');
@@ -23,7 +24,7 @@ function celebrate(box, kind) {
 }
 
 function calendar(changed) {
-  const names = Array.from({ length: 7 }, (_, i) => fmtDate(add('2024-01-01', i), { weekday: 'short' }).slice(0, 3)), box = card('cal stack');
+  const names = Array.from({ length: 7 }, (_, i) => fmtDate(add('2024-01-01', i), { weekday: 'short' }).slice(0, 3)), box = h('div', { class: 'cal stack' });
   const draw = () => {
     const first = month ? picked.slice(0, 8) + '01' : add(picked, -dow(picked)), days = month ? Array.from({ length: between(first, add(first.slice(0, 8) + '28', 4).slice(0, 8) + '01') }, (_, i) => add(first, i)) : Array.from({ length: 7 }, (_, i) => add(first, i)), shift = month ? dow(first) : 0;
     const tile = h('i', { class: 'tile-on', 'aria-hidden': 'true' }), place = () => { const i = days.indexOf(picked) + shift, x = i % 7, y = Math.floor(i / 7); tile.style.transform = `translate(${x * 100}%,${y * 100}%)`; box.style.setProperty('--gx', (x + .5) / 7 * 100 + '%'); box.style.setProperty('--gy', month ? 30 + y * 12 + '%' : '70%'); box.dataset.sky = festive(picked); };
@@ -36,7 +37,7 @@ function calendar(changed) {
     const key = document.activeElement?.dataset?.k; say();
     box.replaceChildren(h('div', { class: 'between mid-row' }, label, h('div', { class: 'arrows' }, h('button', { type: 'button', class: 'arrow', 'data-k': 'cprev', 'aria-label': month ? t('Previous month', 'Mes anterior') : t('Previous week', 'Semana anterior'), onclick: () => jump(-1) }, icon('left')), h('button', { type: 'button', class: 'arrow', 'data-k': 'cnext', 'aria-label': month ? t('Next month', 'Mes siguiente') : t('Next week', 'Semana siguiente'), onclick: () => jump(1) }, icon('right')))),
       h('div', { class: 'names', 'aria-hidden': 'true' }, names.map(x => h('span', {}, x))), grid,
-      h('div', { class: 'chips' }, [[false, t('week', 'semana')], [true, t('month', 'mes')]].map(([m, x]) => h('button', { type: 'button', class: 'chip', 'data-k': 'view' + m, 'aria-pressed': String(month === m), onclick: () => { month = m; draw(); } }, x)), picked !== now() && h('button', { type: 'button', class: 'chip', 'data-k': 'back', onclick: () => { picked = now(); draw(); changed(); celebrate(box, festive(picked)); } }, t('go to today', 'ir a hoy'))));
+      h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip', 'data-k': 'view', onclick: () => { month = !month; draw(); } }, month ? t('See the week', 'Ver la semana') : t('See the month', 'Ver el mes')), picked !== now() && h('button', { type: 'button', class: 'chip', 'data-k': 'back', onclick: () => { picked = now(); draw(); changed(); celebrate(box, festive(picked)); } }, t('Go to today', 'Ir a hoy'))));
     place(); if (key) box.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
   };
   draw(); if (festive(picked) && celebrated !== picked) { celebrated = picked; setTimeout(() => box.isConnected && celebrate(box, festive(picked)), 500); }
@@ -62,21 +63,22 @@ export function remind(a) {
   const url = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar' })), link = h('a', { href: url, download: `insiders-${a.date}.ics` }); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-const detail = a => modal(tx(a.treatment), visit(a, visitState(a.state || 'to_confirm')));
+const detail = a => modal(t('Your visit', 'Tu cita'), visit(a, visitState(a.state || 'to_confirm')));
 
 /* What happens on the chosen day: visits, plus sessions registered without a visit. */
 function agenda() {
   const l = recs('appointment').filter(a => a.date === picked).sort(byDate), s = recs('session').filter(x => x.date === picked && !l.some(a => tx(a.treatment) === tx(x.treatment)));
-  return [h('h2', {}, longDate(picked)), l.length + s.length ? h('ul', { class: 'agenda rise' }, l.map(a => h('li', {}, h('span', { class: 'num' }, a.time || '–'), line(a))), s.map(x => h('li', {}, h('span', {}, '–'), h('span', { class: 'line' }, h('span', {}, h('span', { class: 'block' }, tx(x.treatment)), h('span', { class: 'muted' }, visitState('done'))))))) : h('p', { class: 'muted' }, t('Nothing scheduled this day.', 'Nada agendado este día.'))];
+  return [h('p', { class: 'label' }, longDate(picked)), l.length + s.length ? h('ul', { class: 'agenda rise' }, l.map(a => h('li', {}, h('span', { class: 'num' }, a.time || '–'), line(a))), s.map(x => h('li', {}, h('span', {}, '–'), h('span', { class: 'line' }, h('span', {}, h('span', { class: 'block' }, tx(x.treatment)), h('span', { class: 'muted' }, visitState('done'))))))) : h('p', {}, t('Nothing scheduled this day', 'Nada agendado este día'))];
 }
 const line = (a, date) => h('button', { type: 'button', class: 'line', onclick: () => detail(a) }, h('span', { class: 'grow' }, h('span', { class: 'block' }, tx(a.treatment)), h('span', { class: 'muted' }, [date && shortDate(a.date), date && a.time, over(a) && !['done', 'cancelled'].includes(a.state) ? t('already passed', 'ya pasó') : visitState(a.state || 'to_confirm')].filter(Boolean).join(' · '))), icon('right'));
 
 export default function visits(redraw, arg) {
   if (arg) { picked = arg; tab = 'next'; } picked ||= now();
-  const next = upcoming()[0], day = card('stack', agenda()), all = { next: upcoming(), done: past() };
-  const lists = live('card stack', up => [chips([['next', `${t('upcoming', 'próximas')} ${all.next.length}`], ['done', `${t('done', 'pasadas')} ${all.done.length}`]], tab, k => { tab = k; up(); }, t('Visits', 'Citas')),
-    all[tab].length ? h('ul', { class: 'rows' }, all[tab].map(a => h('li', {}, line(a, true)))) : empty(tab === 'next' ? t('Nothing scheduled yet', 'Nada agendado todavía') : t('Your past visits will be here', 'Aquí estarán tus citas pasadas'))]);
-  return [head(t('your calendar', 'tu calendario'), t('visits', 'citas')), cols([calendar(() => day.replaceChildren(...agenda())), day],
-    [next ? visit(next, t('next visit', 'próxima cita')) : card('', title(t('next visit', 'próxima cita')), empty(t('You have no visits scheduled', 'No tienes citas agendadas'), t('Your Insider Guide will write to you to choose a day.', 'Tu Insider Guide te escribe para elegir el día.')))],
-    [lists, h('button', { type: 'button', class: 'card go', onclick: askNew }, h('span', { class: 'grow' }, h('span', { class: 'lead' }, t('Need another time?', '¿Necesitas otro horario?')), h('span', { class: 'muted' }, t('Write to your Insider Guide', 'Escríbele a tu Insider Guide'))), icon('right'))])];
+  const next = upcoming()[0], day = h('div', { class: 'stack agenda-box' }, agenda()), all = { next: upcoming(), done: past() }; let open = false;
+  if (!all[tab].length) tab = all.next.length ? 'next' : 'done';
+  const lists = all[tab].length > 0 && live('card stack', up => { const l = open ? all[tab] : all[tab].slice(0, FEW); return [
+    all.next.length && all.done.length ? chips([['next', `${t('Upcoming', 'Próximas')} ${all.next.length}`], ['done', `${t('Past', 'Pasadas')} ${all.done.length}`]], tab, k => { tab = k; open = false; up(); }, t('Visits', 'Citas')) : h('div', { class: 'between' }, h('h2', {}, tab === 'next' ? t('Upcoming', 'Próximas') : t('Past visits', 'Citas pasadas')), h('span', { class: 'label num' }, all[tab].length)),
+    h('ul', { class: 'rows' }, l.map(a => h('li', {}, line(a, true)))), all[tab].length > FEW && h('button', { type: 'button', class: 'btn2', 'data-k': 'vmore', onclick: () => { open = !open; up(); } }, open ? t('Show less', 'Ver menos') : t(`Show all ${all[tab].length}`, `Ver las ${all[tab].length}`))]; });
+  return [head(null, t('Visits', 'Citas')), cols([card('stack', calendar(() => day.replaceChildren(...agenda())), day)],
+    [next && visit(next, t('next visit', 'próxima cita')), card('', h('ul', { class: 'rows' }, link(t('Need another time?', '¿Necesitas otro horario?'), t('Write to your Insider Guide', 'Escríbele a tu Insider Guide'), askNew, 'vask'))), lists])];
 }

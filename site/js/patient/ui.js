@@ -3,13 +3,17 @@ import { h, s, t, tx, getLang, modal, toast } from '/insider-key-prueba/js/core.
 import { S, load, why } from './state.js';
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const PATHS = { right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', check: 'M5 12.500l4.500 4.500L19 7.500', watch: 'M8 7h8a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V9a2 2 0 012-2zM9 7l.6-4h4.800L15 7M9 17l.6 4h4.800l.6-4M12 10v2.500l1.500 1', flake: 'M12 4v16M5 8l14 8M19 8L5 16', spark: 'M12 4v5M12 15v5M4 12h5M15 12h5' };
+const PATHS = { right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', check: 'M5 12.500l4.500 4.500L19 7.500', watch: 'M8 7h8a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V9a2 2 0 012-2zM9 7l.6-4h4.800L15 7M9 17l.6 4h4.800l.6-4M12 10v2.500l1.500 1', today: 'M12 4v2M12 18v2M4 12h2M18 12h2M6.300 6.300l1.400 1.400M16.300 16.300l1.400 1.400M17.700 6.300l-1.400 1.400M7.700 16.300l-1.400 1.400M12 8.500a3.500 3.500 0 100 7 3.500 3.500 0 000-7', plan: 'M5 19c5 0 3-7 7-7s2-7 7-7M5 19h.01M19 5h.01', health: 'M4 12h3.500l2-5 4 10 2.200-5H20', nutrition: 'M12 20c5-2 7-5.500 7-9.500C19 8 17 6 15 6c-1.300 0-2.300.600-3 1.500C11.300 6.600 10.300 6 9 6c-2 0-4 2-4 4.500C5 14.500 7 18 12 20zM12 7.500C12 5.500 13 4 15 3.500', visits: 'M5 6.500h14V19H5zM5 10.500h14M9 4v4M15 4v4', flake: 'M12 4v16M5 8l14 8M19 8L5 16', spark: 'M12 4v5M12 15v5M4 12h5M15 12h5' };
 export const icon = k => s('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true' }, s('path', { d: PATHS[k] }));
 export const num = v => (typeof v === 'number' ? v.toLocaleString(getLang() === 'es' ? 'es-MX' : 'en-US', { maximumFractionDigits: 2 }) : tx(v));
 
 export const head = (label, title, extra) => h('header', { class: 'head' }, h('div', { class: 'head-t' }, label && h('p', { class: 'label' }, label), h('h1', { tabindex: '-1' }, title)), extra);
 export const card = (cls, ...kids) => h('section', { class: 'card ' + (cls || '') }, kids);
 export const title = (text, extra) => h('div', { class: 'between' }, h('h2', {}, text), extra && h('span', { class: 'label num' }, extra));
+/* One line that opens a sheet, or a block that opens in place: secondary things stay one touch away. */
+export const link = (text, sub, onclick, key) => h('li', {}, h('button', { type: 'button', class: 'line', 'data-k': key, onclick }, h('span', { class: 'grow' }, h('span', { class: 'block' }, text), sub && h('span', { class: 'muted block' }, sub)), icon('right')));
+export const fold = (text, extra, ...kids) => h('details', { class: 'card fold' }, h('summary', {}, h('span', {}, text), extra && h('small', { class: 'num' }, extra)), kids);
+export const calmly = (what, more) => h('div', { class: 'quiet' }, h('img', { src: '/insider-key-prueba/img/symbol.png', alt: '', width: 503, height: 365 }), h('p', { class: 'lead2' }, what), more && h('p', { class: 'muted' }, more));
 export const empty = (what, more) => h('div', { class: 'empty' }, h('p', {}, what), more && h('p', { class: 'muted small' }, more));
 export const tile = (value, label, unit, sub) => h('div', { class: 'card tile' }, h('p', { class: 'mid num' }, value, unit && h('span', { class: 'unit' }, unit)), h('p', { class: 'label' }, label), sub && h('p', { class: 'small muted' }, sub));
 export const cols = (...all) => { const c = all.map(x => x && [x].flat().filter(Boolean)).filter(x => x?.length); return h('div', { class: 'cols n' + c.length }, c.map(x => h('div', { class: 'stack rise' }, x))); };
@@ -26,10 +30,12 @@ export function gauge(key, value, { ring, unit = '%', label, sub }) {
   const d = ring ? 'M50 5a45 45 0 110 90a45 45 0 110-90' : 'M14.600 78.300A46 46 0 1185.400 78.300', id = 'g' + key;
   const line = s('path', { d, pathLength: 100, class: 'g-on', stroke: `url(#${id})` });
   line.style.strokeDasharray = '100 200'; line.style.strokeDashoffset = first ? 100 : 100 - v * 100; if (!v) line.style.opacity = 0;
+  /* The light at the end of the line walks with it. */
+  const tip = !ring && v > 0 && s('g', {}, s('circle', { r: 4.200, class: 'halo' }), s('circle', { r: 1.500, class: 'tip' })), at = x => { if (!tip) return; const a = (142 + 256 * x) * Math.PI / 180; tip.setAttribute('transform', `translate(${50 + 46 * Math.cos(a)} ${50 + 46 * Math.sin(a)})`); }; at(first ? 0 : v);
   const n = h('span', { class: 'num' }, first ? 0 : Math.round(v * 100));
-  if (first) { const t0 = performance.now(), dur = 1300, step = now => { const p = Math.min(1, Math.max(0, now - t0) / dur), e = 1 - (1 - p) ** 3; n.textContent = Math.round(v * 100 * e); line.style.strokeDashoffset = 100 - v * 100 * e; if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+  if (first) { const t0 = performance.now(), dur = 1300, step = now => { const p = Math.min(1, Math.max(0, now - t0) / dur), e = 1 - (1 - p) ** 3; n.textContent = Math.round(v * 100 * e); line.style.strokeDashoffset = 100 - v * 100 * e; at(v * e); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   return h('div', { class: ring ? 'gauge ring' : 'gauge arc', role: 'img', 'aria-label': `${Math.round(v * 100)}% ${label || ''}` },
-    s('svg', { viewBox: ring ? '0 0 100 100' : '0 0 100 82' }, s('defs', {}, s('linearGradient', { id, x1: 0, y1: 1, x2: 1, y2: 0 }, s('stop', { offset: 0, 'stop-color': '#8cc2e6' }), s('stop', { offset: 1, 'stop-color': '#f2f7fa' }))), s('path', { d, class: 'g-off' }), line),
+    s('svg', { viewBox: ring ? '0 0 100 100' : '0 0 100 82' }, s('defs', {}, s('linearGradient', { id, x1: 0, y1: 1, x2: 1, y2: 0 }, s('stop', { offset: 0, 'stop-color': '#8cc2e6' }), s('stop', { offset: 1, 'stop-color': '#f2f7fa' }))), s('path', { d, class: 'g-off' }), line, tip),
     h('div', { class: 'g-in' }, h('p', { class: ring ? 'mid' : 'big' }, n, h('span', { class: 'unit' }, unit)), !ring && label && h('p', {}, label), !ring && sub && h('p', { class: 'muted' }, sub)));
 }
 

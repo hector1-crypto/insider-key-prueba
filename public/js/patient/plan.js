@@ -1,6 +1,6 @@
 import { h, t, tx, bar, fmtDate, modal } from '/js/core.js';
 import { S, recs, sees, upcoming, now, plan, treatments, progress, marked, mark, itemOf, nameOf, act, list, send } from './state.js';
-import { head, card, title, empty, cols, gauge, icon, live, chips, ask, area, urgent, num } from './ui.js';
+import { head, card, title, empty, cols, gauge, icon, live, fold, calmly, ask, area, urgent, num } from './ui.js';
 import { areaName, planState, shortDate, moment, MOMENTS } from './words.js';
 
 const opened = new Set(); let phase = null;
@@ -52,22 +52,22 @@ function peptide(x) {
       h('button', { type: 'button', class: 'btn2', onclick: () => ask(t('Report a reaction', 'Reportar una reacción'), tx(x.name), [area('text', t('What did you feel, and since when?', '¿Qué sentiste y desde cuándo?')), urgent()], t('Send to my team', 'Enviar a mi equipo'), f => send('reaction', { text: f.text, peptide: nameOf(x) }), t('Your team has it', 'Tu equipo ya lo tiene')) }, t('I had a reaction', 'Tuve una reacción'))));
 }
 
-function daily(type, name, none) {
+function daily(type, name) {
   const l = recs('supplement').filter(x => (x.type || 'supplement') === type && (!x.end || x.end >= now())).sort((a, b) => MOMENTS.indexOf(a.time) - MOMENTS.indexOf(b.time));
-  if (!l.length && !none) return null;
-  return card('', title(name), l.length ? h('ul', { class: 'rows' }, l.map(x => h('li', { class: 'supp' }, h('p', { class: 'lead' }, tx(x.name)), h('p', { class: 'muted' }, [tx(x.dose), x.time && moment(x.time), x.end && t('until ', 'hasta ') + shortDate(x.end)].filter(Boolean).join(' · ')), tx(x.why) && h('p', { class: 'small muted' }, tx(x.why))))) : empty(none));
+  if (!l.length) return null;
+  return fold(name, l.length, h('ul', { class: 'rows' }, l.map(x => h('li', { class: 'supp' }, h('p', { class: 'lead' }, tx(x.name)), h('p', { class: 'muted' }, [tx(x.dose), x.time && moment(x.time), x.end && t('until ', 'hasta ') + shortDate(x.end)].filter(Boolean).join(' · ')), tx(x.why) && h('p', { class: 'small muted' }, tx(x.why))))));
 }
 
 export default function planPage() {
   const p = plan(), go = progress(), peps = recs('peptide'), top = head(p ? [tx(p.name) || p.key, planState(p.state)].filter(Boolean).join(' · ') : t('your plan', 'tu plan'), t('your Longevity Journey', 'tu Longevity Journey'));
-  if (!p && !go && !peps.length && !recs('supplement').length) return [top, cols([card('', empty(t('Your team is preparing your plan', 'Tu equipo está preparando tu plan'), t('When your doctor presents it, you will see here its phases, treatments and dates.', 'Cuando tu doctora te lo presente, verás aquí sus fases, tratamientos y fechas.')))])];
+  if (!p && !go && !peps.length && !recs('supplement').length) return [top, calmly(t('Your team is preparing your plan', 'Tu equipo está preparando tu plan'), t('When your doctor presents it, you will see here its phases, treatments and dates.', 'Cuando tu doctor te lo presente, verás aquí sus fases, tratamientos y fechas.'))];
   const goals = p?.objectives || [], none = !peps.length && !recs('supplement').length;
   return [top, cols([
     go ? card('prog', gauge('plan', go.value, { ring: true, label: t('progress', 'de avance') }), h('div', {}, h('p', { class: 'lead num' }, go.total ? t(`${go.done} of ${go.total} sessions`, `${go.done} de ${go.total} sesiones`) : t('progress noted by your clinic', 'avance anotado por tu clínica')), p && h('p', { class: 'muted' }, p.start || p.end ? span(p.start, p.end, tx(p.ends_label)) : tx(p.ends_label) || t('dates pending', 'fechas pendientes'))))
       : p && card('', h('p', { class: 'lead' }, planState(p.state)), h('p', { class: 'muted' }, span(p.start, p.end, tx(p.ends_label))), /\d/.test(tx(p.progress_reported)) && h('p', { class: 'muted' }, t('progress noted by your clinic: ', 'avance anotado por tu clínica: ') + tx(p.progress_reported))),
     p && phases(p),
-    goals.length > 0 && card('', title(t('what we want to achieve', 'lo que queremos lograr')), h('ul', { class: 'rows' }, goals.map(x => h('li', { class: 'supp' }, tx(x)))))],
-  [areas()],
-  none ? sees('routine') && [card('', title(t('your care at home', 'tu cuidado en casa')), empty(t('Your team is preparing this', 'Tu equipo lo está preparando'), t('Peptides, supplements, skincare and habits will appear here when your doctor indicates them.', 'Péptidos, suplementos, skincare y hábitos aparecerán aquí cuando tu doctora los indique.')))] : [...(!sees('peptides') ? [] : peps.length ? peps.map(peptide) : [card('', title(t('peptides', 'péptidos')), empty(t('No peptides in your plan today', 'Hoy no hay péptidos en tu plan'), t('If your doctor indicates one, its count and steps will be here.', 'Si tu doctora indica uno, aquí estarán su cuenta y sus pasos.')))]),
-    ...(sees('routine') ? [daily('supplement', t('supplements', 'suplementos'), t('Your team is preparing your supplements', 'Tu equipo está preparando tus suplementos')), daily('skincare', t('skincare', 'skincare'), t('Your team is preparing your skincare', 'Tu equipo está preparando tu skincare')), daily('habit', t('habits', 'hábitos'))] : [])])];
+    goals.length > 0 && fold(t('What we want to achieve', 'Lo que queremos lograr'), goals.length, h('ul', { class: 'rows' }, goals.map(x => h('li', { class: 'supp' }, tx(x)))))],
+  [areas(), none && sees('routine') && h('p', { class: 'muted aside' }, t('Your care at home will appear here when your doctor indicates it.', 'Tu cuidado en casa aparecerá aquí cuando tu doctor lo indique.'))],
+  none ? null : [...(sees('peptides') ? peps.map(peptide) : []),
+    ...(sees('routine') ? [daily('supplement', t('Supplements', 'Suplementos')), daily('skincare', 'Skincare'), daily('habit', t('Habits', 'Hábitos'))] : [])])];
 }

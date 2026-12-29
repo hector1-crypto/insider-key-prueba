@@ -1,6 +1,6 @@
 import { h, s, t, tx, fmtDate, status, STATUS, modal } from '/js/core.js';
 import { recs, diagnoses } from './state.js';
-import { calm, head, card, title, empty, cols, icon, live, chips, spark, num, fileLink } from './ui.js';
+import { calm, head, card, title, empty, cols, icon, live, chips, spark, num, fileLink, fold, calmly } from './ui.js';
 import { diagnosisName, studyTab, studyState, system } from './words.js';
 import { fact } from './plan.js';
 
@@ -43,7 +43,7 @@ export function openIndicator(x) {
   modal(tx(x.name), h('div', { class: 'between' }, h('p', { class: 'big num' }, x.value === null || x.value === undefined || x.value === '' ? '–' : num(x.value), x.unit && h('span', { class: 'unit' }, tx(x.unit))), status(x.status)),
     h('p', { class: 'muted' }, [goal ? t('optimal ', 'óptimo ') + goal : t('optimal range pending', 'rango óptimo pendiente'), tx(x.lab_range) && t('laboratory ', 'laboratorio ') + tx(x.lab_range), x.date && fmtDate(x.date)].filter(Boolean).join(' · ')), scale(x),
     fact(t('what it is', 'qué es'), x.explain, t('Your team is preparing this explanation.', 'Tu equipo está preparando esta explicación.')), h('div', {}, h('p', { class: 'label' }, t('evolution', 'evolución')), curve(x)),
-    fact(t('what your plan does', 'qué hace tu plan'), x.plan_link, t('Your doctor will add how your plan helps with this.', 'Tu doctora agregará cómo te ayuda tu plan con esto.')), study && fileLink(study, t('See original study', 'Ver estudio original')));
+    fact(t('what your plan does', 'qué hace tu plan'), x.plan_link, t('Your doctor will add how your plan helps with this.', 'Tu doctor agregará cómo te ayuda tu plan con esto.')), study && fileLink(study, t('See original study', 'Ver estudio original')));
 }
 
 function studies() {
@@ -52,7 +52,7 @@ function studies() {
 }
 
 function findings() {
-  const l = recs('finding').sort((a, b) => (ORDER.indexOf(a.color) + 9) % 9 - (ORDER.indexOf(b.color) + 9) % 9); if (!l.length) return card('', title(t('most important', 'lo más importante')), empty(t('Your team is preparing this', 'Tu equipo lo está preparando'), t('Here you will read the findings that matter most, in plain words.', 'Aquí leerás los hallazgos que más importan, en palabras simples.')));
+  const l = recs('finding').sort((a, b) => (ORDER.indexOf(a.color) + 9) % 9 - (ORDER.indexOf(b.color) + 9) % 9); if (!l.length) return null;
   return live('card stack', up => { at = Math.min(at, l.length - 1); const x = l[at], step = n => () => { at = (at + n + l.length) % l.length; up(); }; return [
     h('div', { class: 'between mid-row' }, h('h2', {}, t('most important', 'lo más importante'), h('span', { class: 'label num' }, t(` · ${at + 1} of ${l.length}`, ` · ${at + 1} de ${l.length}`))), l.length > 1 && h('div', { class: 'arrows' }, h('button', { type: 'button', class: 'arrow', 'data-k': 'fprev', 'aria-label': t('Previous finding', 'Hallazgo anterior'), onclick: step(-1) }, icon('left')), h('button', { type: 'button', class: 'arrow', 'data-k': 'fnext', 'aria-label': t('Next finding', 'Hallazgo siguiente'), onclick: step(1) }, icon('right')))),
     h('div', { class: 'stack fade', 'aria-live': 'polite' }, x.color && status(x.color), h('p', { class: 'lead2' }, tx(x.title)), tx(x.text) && h('p', { class: 'muted' }, tx(x.text)), tx(x.attends) && fact(t('what your plan does', 'qué hace tu plan'), x.attends), x.indicators?.length > 0 && h('div', { class: 'chips' }, x.indicators.map(i => h('span', { class: 'chip' }, tx(i)))))]; });
@@ -60,7 +60,7 @@ function findings() {
 
 function evolution(all) {
   const l = all.map(x => [x, move(x)]).filter(x => x[1]), has = diagnoses().length > 1 || l.length;
-  if (!has) return card('', title(t('your evolution', 'tu evolución')), h('p', { class: 'muted' }, t('Your first diagnosis is your starting point. With the next one you will see here what changed.', 'Tu primer diagnóstico es tu punto de partida. Con el siguiente verás aquí qué cambió.')));
+  if (!has) return null;
   if (!l.length) return card('', title(t('your evolution', 'tu evolución')), h('p', { class: 'muted' }, t('Your team is preparing the comparison with your previous diagnosis.', 'Tu equipo está preparando la comparación con tu diagnóstico anterior.')));
   const count = k => l.filter(x => x[1].k === k).length, rank = ['away', 'closer', 'changed', 'same'];
   return card('', title(t('your evolution', 'tu evolución'), diagnoses().length > 1 ? t('vs previous diagnosis', 'vs diagnóstico anterior') : t('vs previous measurement', 'vs medición anterior')), h('dl', { class: 'four' }, ['closer', 'same', 'away', 'changed'].filter(k => k !== 'changed' || count(k)).map(k => h('div', {}, h('dt', { class: 'label' }, t(...MOVE[k])), h('dd', { class: 'mid num' }, count(k))))),
@@ -87,11 +87,12 @@ function details(all) {
 
 export default function health(redraw) {
   const d = diagnoses()[0], all = recs('indicator'), n = k => all.filter(x => level(x) === k).length;
-  const top = head(d ? [d.key, d.date && fmtDate(d.date)].filter(Boolean).join(' · ') : t('your diagnosis', 'tu diagnóstico'), d ? diagnosisName(d.type) : t('Health', 'Salud'), h('button', { type: 'button', class: 'btn2', onclick: studies }, t('Original studies', 'Estudios originales')));
-  const tiles = all.length > 0 && h('div', { class: 'tiles' }, ['optimal', 'improve', 'important', 'priority'].filter(k => k !== 'important' || n(k)).map(k => h('button', { type: 'button', class: 'card tile', 'aria-label': `${n(k)} ${levelName(k)}`, onclick: () => { const of = all.find(x => level(x) === k); if (!of) return; filter = k; tab = of.study || 'labs'; more = false; redraw(); document.querySelector('.details')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); } }, h('span', { class: 'mid num' }, n(k)), h('span', { class: 'st small ' + k }, levelName(k).toLowerCase()))));
+  const top = head(d ? [d.key, d.date && fmtDate(d.date)].filter(Boolean).join(' · ') : t('your diagnosis', 'tu diagnóstico'), d ? diagnosisName(d.type) : t('Health', 'Salud'), recs('study').length > 0 && h('button', { type: 'button', class: 'btn2', onclick: studies }, t('Original studies', 'Estudios originales')));
+  const tiles = all.length > 0 && h('div', { class: 'counts' }, ['optimal', 'improve', 'important', 'priority'].filter(k => k !== 'important' || n(k)).map(k => h('button', { type: 'button', class: 'count', 'aria-label': `${n(k)} ${levelName(k)}`, onclick: () => { const of = all.find(x => level(x) === k); if (!of) return; filter = k; tab = of.study || 'labs'; more = false; redraw(); document.querySelector('.details')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); } }, h('span', { class: 'mid num' }, n(k)), h('span', { class: 'st small ' + k }, levelName(k).toLowerCase()))));
   const goals = recs('goal'), waiting = n('review');
   const sum = tx(d?.conclusion) && card('', h('p', { class: 'label' }, t('in short', 'en resumen')), h('p', {}, tx(d.conclusion)));
-  const aims = goals.length > 0 && card('', title(t('your goals', 'tus metas')), h('ul', { class: 'rows' }, goals.map(g => h('li', { class: 'supp' }, h('p', {}, tx(g.text)), h('p', { class: 'muted small' }, [tx(g.target) && t('goal: ', 'meta: ') + tx(g.target), tx(g.remeasure) && t('measured again: ', 'se vuelve a medir: ') + (/^\d{4}-/.test(tx(g.remeasure)) ? fmtDate(tx(g.remeasure)) : tx(g.remeasure))].filter(Boolean).join(' · '))))));
-  const list = details(all), box = list ? h('div', { class: 'details' }, list) : card('', title(t('your indicators', 'tus indicadores')), empty(t('Your team is preparing your results', 'Tu equipo está preparando tus resultados'), t('Each indicator will come with its value, its optimal range and what it means.', 'Cada indicador vendrá con su valor, su rango óptimo y qué significa.')));
-  return [top, cols([tiles, waiting > 0 && h('p', { class: 'muted small' }, waiting === 1 ? t("1 result is waiting for your team's review.", '1 resultado espera la revisión de tu equipo.') : t(`${waiting} results are waiting for your team's review.`, `${waiting} resultados esperan la revisión de tu equipo.`)), sum, findings()], [box], [evolution(all), aims])];
+  const aims = goals.length > 0 && fold(t('Your goals', 'Tus metas'), goals.length, h('ul', { class: 'rows' }, goals.map(g => h('li', { class: 'supp' }, h('p', {}, tx(g.text)), h('p', { class: 'muted small' }, [tx(g.target) && t('goal: ', 'meta: ') + tx(g.target), tx(g.remeasure) && t('measured again: ', 'se vuelve a medir: ') + (/^\d{4}-/.test(tx(g.remeasure)) ? fmtDate(tx(g.remeasure)) : tx(g.remeasure))].filter(Boolean).join(' · '))))));
+  const list = details(all), found = findings();
+  if (!all.length && !found && !sum && !aims) return [top, calmly(t('Your team is preparing your results', 'Tu equipo está preparando tus resultados'), t('Each result will come with its value, its optimal range and what it means, in plain words.', 'Cada resultado vendrá con su valor, su rango óptimo y qué significa, en palabras simples.')), list && cols([h('div', { class: 'details' }, list)])];
+  return [top, cols([tiles, waiting > 0 && h('p', { class: 'muted small' }, waiting === 1 ? t("1 result is waiting for your team's review.", '1 resultado espera la revisión de tu equipo.') : t(`${waiting} results are waiting for your team's review.`, `${waiting} resultados esperan la revisión de tu equipo.`)), sum, found], list && [h('div', { class: 'details' }, list)], [evolution(all), aims])];
 }
