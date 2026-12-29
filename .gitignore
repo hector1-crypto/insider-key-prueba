@@ -1,0 +1,8 @@
+# Real patient data, credentials and files NEVER go to the repository
+private/
+*.db
+*.db-*
+.env
+.DS_Store
+node_modules/
+*.ikey

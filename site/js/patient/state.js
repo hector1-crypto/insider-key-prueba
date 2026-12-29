@@ -1,0 +1,69 @@
+/* What the server allows this patient to see, plus dates. Pages only read from here. */
+import { api, t, tx, toast, wave } from '/insider-key-prueba/js/core.js';
+
+export const S = { me: null, my: null, page: 'today', render: null, go: null };
+/* A record keeps its own fields first: an indicator has a clinical `status` of its own. */
+export const recs = kind => (S.my.records?.[kind] || []).map(r => (r.data ? { created_at: r.created_at, ...r.data, id: r.id } : r));
+export const load = async () => { S.my = await api('GET', '/my'); };
+export const now = () => S.my.today;
+export const list = v => (Array.isArray(v) ? v : tx(v) ? [v] : []).map(tx).filter(Boolean);
+export const sees = page => S.my.visible_sections.includes(page);
+
+const day = d => new Date(d + 'T00:00:00Z');
+export const add = (d, n) => new Date(+day(d) + n * 864e5).toISOString().slice(0, 10);
+export const between = (a, b) => Math.round((day(b) - day(a)) / 864e5);
+export const dow = d => (day(d).getUTCDay() + 6) % 7; // Monday = 0
+/* Timestamps are stored in UTC; the clinic lives in Mexico City. */
+export const dayOf = at => (at ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date(at)) : '');
+export const byDate = (a, b) => ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || ''));
+
+const DAYS = [['mon', 'lun'], ['tue', 'mar'], ['wed', 'mie'], ['thu', 'jue'], ['fri', 'vie'], ['sat', 'sab'], ['sun', 'dom']];
+/* days[] empty = every day. Accepts names in either language or 0-7 with Sunday as 0 or 7. */
+export function onDay(days, d) {
+  if (!days?.length) return true;
+  return days.some(x => (typeof x === 'number' ? (x + 6) % 7 === dow(d) : DAYS[dow(d)].includes(String(x).toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').slice(0, 3))));
+}
+
+export const plan = () => {
+  const rank = ['active', 'closing', 'paused', 'proposed', 'finished'], all = recs('plan').filter(p => p.state !== 'cancelled');
+  return all.sort((a, b) => (rank.indexOf(a.state) + 9) % 9 - (rank.indexOf(b.state) + 9) % 9 || (b.start || '').localeCompare(a.start || ''))[0] || null;
+};
+export const treatments = () => { const p = plan(); return recs('treatment').filter(x => !p || !x.plan || x.plan === p.key); };
+export function progress() {
+  const list = treatments(), total = list.reduce((n, x) => n + (+x.sessions || 0), 0), done = list.reduce((n, x) => n + Math.min(+x.done || 0, +x.sessions || 0), 0);
+  if (total) return { done, total, value: done / total };
+  /* Without a list of sessions, the clinic's own figure is used when it is a number. */
+  const said = plan()?.progress_reported, share = typeof said === 'number' ? said : /^\s*\d+([.,]\d+)?\s*%?\s*$/.test(said || '') ? parseFloat(said.replace(',', '.')) : null;
+  return share === null || share > 100 ? null : { value: share > 1 || /%/.test(said) ? share / 100 : share };
+}
+export const diagnoses = () => recs('diagnosis').sort((a, b) => (b.date || b.key || '').localeCompare(a.date || a.key || ''));
+const open = a => a.state !== 'done' && a.state !== 'cancelled';
+/* A visit of today stops being the next one when its hour has passed at the clinic. */
+const clock = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit' }).format(new Date());
+export const over = a => a.date < now() || (a.date === now() && !!a.time && a.time < clock());
+export const upcoming = () => recs('appointment').filter(a => open(a) && !over(a)).sort(byDate);
+export const past = () => recs('appointment').filter(a => !open(a) || over(a)).sort((a, b) => byDate(b, a));
+
+/* The team reads this text next to the mark, so it is the plain name and not an id. */
+const plain = v => (v && typeof v === 'object' ? v.en || v.es : v) || '';
+export const itemOf = x => plain(x.name) + ' · ' + (x.time || 'application');
+export const nameOf = x => plain(x.name);
+
+/* Routine marks: the last one for a day and item wins. */
+export const marked = (item, d = now()) => { const l = recs('log').filter(x => x.item === item && x.date === d).sort((a, b) => (a.created_at || '').localeCompare(b.created_at || '')); return !!l.at(-1)?.done; };
+export async function mark(item, done) {
+  await api('POST', '/my/log', { date: now(), item, done });
+  const logs = S.my.records.log ||= [];
+  S.my.records.log = [...logs.filter(r => { const x = r.data || r; return x.item !== item || x.date !== now(); }), { data: { date: now(), item, done } }];
+}
+export const why = e => (e.status ? e.message : t('There is no connection. Nothing was sent; try again.', 'No hay conexión. No se envió nada; intenta de nuevo.'));
+/* An open dialog covers the page, so the notice goes inside it. */
+export function say(text) { toast(text); const d = [...document.querySelectorAll('dialog[open]')].at(-1); if (d) d.append(document.querySelector('.toast')); }
+/* Press, send, wave of light, then the new content. */
+export async function act(btn, run, ok) {
+  btn.disabled = true;
+  try { await run(); wave(btn); say(ok); await Promise.all([load(), new Promise(r => setTimeout(r, 900))]); document.querySelectorAll('dialog').forEach(d => d.close()); S.render(); }
+  catch (e) { btn.disabled = false; say(why(e)); }
+}
+export const pending = () => t('your team is preparing this', 'tu equipo lo está preparando');
+export const send = (path, body) => api('POST', '/my/' + path, body);

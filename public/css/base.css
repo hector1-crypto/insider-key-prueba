@@ -1,0 +1,35 @@
+/* INSIDER KEY · blue glass system. Tokens live here only. */
+:root{--bg0:#0c1822;--bg1:#1b2f3e;--bg2:#27455a;--glow:#7ba3bd;--ink:#f2f7fa;--ink2:#d6e1e8;--line:rgba(214,232,243,.16);
+--glass:linear-gradient(150deg,rgba(196,222,238,.12),rgba(150,186,208,.05) 45%,rgba(190,218,235,.08));--edge:rgba(222,238,247,.30);
+--solid:#172835;--navon:#14222d;--light:#eaf3f8;--onlight:#14222d;--blue:#8cc2e6;
+--ok:#8fd6ac;--improve:#f0cf72;--important:#f2a765;--priority:#f29a90;
+--r:22px;--r-s:14px;--font:"Manrope","SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+--spring:cubic-bezier(.22,1.22,.36,1);--in:cubic-bezier(.22,.88,.28,1)}
+*{box-sizing:border-box}html{color-scheme:dark;background:var(--bg0)}
+body{margin:0;min-height:100dvh;color:var(--ink);font:400 15px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(70% 42% at 30% 22%,rgba(123,163,189,.25),transparent 100%),radial-gradient(60% 50% at 92% 78%,rgba(88,136,170,.22),transparent 100%),linear-gradient(172deg,var(--bg0),var(--bg1) 38%,var(--bg2))}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}ul,ol{list-style:none}
+h1{font-size:clamp(26px,6.4vw,36px);font-weight:300;letter-spacing:-.03em;line-height:1.1}h2{font-size:19px;font-weight:400;letter-spacing:-.015em}h3{font-size:15px;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit;touch-action:manipulation}button:disabled{opacity:.45;cursor:not-allowed}
+a{color:inherit;text-underline-offset:4px}[hidden]{display:none!important}:focus-visible{outline:2px solid var(--light);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.label{font-size:12px;letter-spacing:.08em;color:var(--ink2)}.muted{color:var(--ink2);font-size:13.5px}.num{font-variant-numeric:tabular-nums lining-nums}
+.big{font-size:64px;font-weight:200;letter-spacing:-.05em;line-height:1}.mid{font-size:30px;font-weight:300;letter-spacing:-.035em}.unit{font-size:.45em;letter-spacing:0;margin-left:.12em}
+.card{position:relative;padding:18px;border-radius:var(--r);background:var(--glass);border:1px solid var(--edge);border-bottom-color:rgba(222,238,247,.12);box-shadow:0 18px 34px -24px rgba(4,12,19,.75)}
+.card .card{background:rgba(214,232,243,.07);border-color:var(--line);box-shadow:none}
+.stack{display:grid;gap:12px}.row{display:flex;align-items:center;gap:12px}.between{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
+.btn,.btn2{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 22px;border-radius:999px;font-weight:600;font-size:14px;transition:transform .26s var(--spring),background .2s}
+.btn{background:var(--light);color:var(--onlight)}.btn2{border:1px solid var(--edge);background:rgba(214,232,243,.08);font-weight:500}.btn:active,.btn2:active,.chip:active{transform:scale(.96)}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(214,232,243,.08);font-size:13.5px;white-space:nowrap}
+.chip[aria-pressed=true],.chip[aria-selected=true]{background:var(--light);color:var(--onlight);font-weight:600}span.chip{min-height:32px}.chips{display:flex;flex-wrap:wrap;gap:8px}
+.st{display:inline-flex;align-items:center;gap:7px;font-size:13px}.st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ink2)}.st.optimal::before{background:var(--ok)}.st.improve::before{background:var(--improve)}.st.important::before{background:var(--important)}.st.priority::before{background:var(--priority)}
+.bar{height:3px;border-radius:9px;background:rgba(214,232,243,.22);overflow:hidden}.bar i{display:block;height:100%;border-radius:inherit;background:var(--light);transform-origin:0 0;transition:transform .9s var(--in)}
+.field{display:grid;gap:6px;font-size:13px;color:var(--ink2)}.field input,.field select,.field textarea{min-height:46px;width:100%;padding:10px 14px;border-radius:var(--r-s);border:1px solid var(--edge);background:rgba(9,20,29,.42);color:var(--ink);font-size:16px}.field select option{background:var(--solid)}
+.empty{padding:22px;text-align:center;color:var(--ink2);border:1px dashed var(--line);border-radius:var(--r)}.err{color:#ffc4bc}
+dialog{width:min(560px,calc(100vw - 24px));max-height:88dvh;overflow:auto;border:1px solid var(--edge);border-radius:26px;padding:22px;color:var(--ink);background:linear-gradient(165deg,#2a4457,#15242f)}dialog::backdrop{background:rgba(5,12,18,.66)}
+.toast{position:fixed;left:50%;bottom:104px;z-index:60;transform:translateX(-50%);max-width:90vw;padding:12px 20px;border-radius:999px;background:var(--light);color:var(--onlight);font-weight:600;font-size:14px;box-shadow:0 14px 34px -12px #000}
+.rise>*{animation:rise .5s var(--in) backwards}.rise>*:nth-child(2){animation-delay:.05s}.rise>*:nth-child(3){animation-delay:.1s}.rise>*:nth-child(4){animation-delay:.15s}.rise>*:nth-child(n+5){animation-delay:.2s}@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+/* confirmation wave: a dome of light leaves the button and crosses the card */
+.wave{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.wave::before{content:"";position:absolute;left:var(--wx,50%);top:var(--wy,100%);width:40px;height:40px;margin:-20px;border-radius:50%;background:radial-gradient(circle,transparent 44%,rgba(234,243,248,.85) 58%,rgba(140,194,230,.5) 66%,transparent 74%);animation:wave 1s var(--in) forwards}@keyframes wave{to{transform:scale(34);opacity:0}}
+.lit{animation:lit 2.4s ease}@keyframes lit{0%,100%{box-shadow:0 0 0 0 transparent}25%{box-shadow:0 0 0 1.5px var(--light),0 0 30px rgba(140,194,230,.6)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}

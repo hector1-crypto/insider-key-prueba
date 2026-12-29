@@ -1,0 +1,20 @@
+/* The way in: js/welcome.js */
+.hello{--fs:clamp(72px,14vw,160px);position:fixed;inset:0;z-index:90;display:grid;place-items:center;align-content:center;overflow:hidden;background:radial-gradient(70% 42% at 30% 22%,rgba(123,163,189,.25),transparent 100%),radial-gradient(60% 50% at 92% 78%,rgba(88,136,170,.22),transparent 100%),linear-gradient(172deg,var(--bg0),var(--bg1) 38%,var(--bg2));transition:opacity .75s var(--in),transform .95s var(--in)}
+.hello>*{grid-area:1/1}.hello canvas{position:fixed;grid-area:auto;inset:0;width:100%;height:100%}
+.hello-mark{position:relative;width:132px;aspect-ratio:503/365;transition:opacity .6s,transform .9s var(--in),filter .6s;animation:mark-in 1.1s var(--in) backwards}
+.hello-mark img{display:block;width:100%;height:auto;opacity:.5}
+.hello-mark::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 32%,#fff 48%,var(--blue) 54%,transparent 68%) 0 0/280% 100%;-webkit-mask:url(/img/symbol.png) center/100% 100%;mask:url(/img/symbol.png) center/100% 100%;animation:mark-light 1.7s linear infinite}
+.hello.full .hello-mark{width:150px}.hello.write .hello-mark{opacity:0;transform:scale(1.7);filter:blur(10px)}
+.hello-over,.hello-name,.hello-under{position:relative;margin:0;text-align:center;opacity:0;white-space:nowrap}
+.hello-name{padding:.12em .14em;font-size:var(--fs);font-weight:200;line-height:1.15;letter-spacing:-.045em;color:var(--light);transition:opacity .65s ease}
+.hello-over,.hello-under{font-size:clamp(16px,2.2vw,22px);font-weight:300;color:var(--ink2);transition:opacity .8s ease,transform 1s var(--in),letter-spacing 1.3s var(--in);letter-spacing:.24em}
+.hello-over{align-self:center;transform:translateY(calc(var(--fs)*-.78 + 14px))}.hello-under{align-self:center;transform:translateY(calc(var(--fs)*.78 - 14px));white-space:normal;max-width:90vw}
+.hello.write .hello-over{opacity:1;letter-spacing:.06em;transform:translateY(calc(var(--fs)*-.78))}
+.hello.read .hello-name{opacity:1;background:linear-gradient(100deg,var(--light) 40%,#fff 48%,var(--blue) 53%,var(--light) 62%) 100% 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:name-light 1.7s .15s var(--in) both}
+.hello.read .hello-under{opacity:1;letter-spacing:.02em;transform:translateY(calc(var(--fs)*.78))}
+.hello::after{content:"";position:fixed;grid-area:auto;left:50%;top:50%;width:60vmax;height:60vmax;margin:-30vmax;border-radius:50%;opacity:0;transform:scale(.05);background:radial-gradient(circle,transparent 46%,rgba(234,243,248,.55) 60%,rgba(140,194,230,.35) 66%,transparent 71%);pointer-events:none}
+.hello.open{opacity:0;transform:scale(1.05);pointer-events:none;transition-delay:.12s}.hello.full.open::after{animation:hello-wave .95s cubic-bezier(.3,.1,.3,1) forwards}
+.gate-in.leaving{pointer-events:none;transition:opacity .38s ease,transform .5s var(--in),filter .38s;opacity:0;transform:scale(.96);filter:blur(7px)}
+@keyframes mark-in{from{opacity:0;transform:scale(.72)}}@keyframes mark-light{from{background-position:100% 0}to{background-position:0 0}}@keyframes name-light{from{background-position:100% 0}to{background-position:0 0}}
+@keyframes hello-wave{0%{opacity:0;transform:scale(.05)}25%{opacity:1}100%{opacity:0;transform:scale(3.4)}}
+@media (prefers-reduced-motion:reduce){.hello,.hello *{transition:opacity .2s!important}.hello-mark::after,.hello::after{display:none}}
