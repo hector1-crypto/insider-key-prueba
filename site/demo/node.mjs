@@ -1,4 +1,4 @@
-/* Browser stand-ins for the few node: functions that server/ uses. For GitHub Pages: the data lives in this browser, so passwords decide which screens open; whoever controls the device controls its data. */
+/* Browser stand-ins for the few node: functions that server/ uses. For GitHub Pages, where boot.js opens each account's encrypted package with its password. */
 const enc = new TextEncoder(), dec = new TextDecoder(), HEX = [...Array(256)].map((_, i) => i.toString(16).padStart(2, '0'));
 export class Buffer extends Uint8Array {
   static from(v, how) { if (how === 'hex') return new Buffer(v.match(/../g)?.map(x => parseInt(x, 16)) || []); if (typeof v === 'string') return new Buffer(enc.encode(v)); return new Buffer(v); }
@@ -31,7 +31,7 @@ export function sha256(bytes) {
   const out = new Buffer(32), o = new DataView(out.buffer); h.forEach((v, i) => o.setInt32(i * 4, v)); return out;
 }
 export const createHash = () => { const parts = []; return { update(v) { parts.push(Buffer.from(v)); return this; }, digest: how => sha256(Buffer.concat(parts)).toString(how) }; };
-/* Same steps as scripts/export-clinic.mjs. */
+/* Same steps as scripts/export-vaults.mjs. */
 export const scryptSync = (password, salt) => { let v = sha256(Buffer.concat([Buffer.from(salt), Buffer.from(password)])); for (let i = 0; i < 3000; i++) v = sha256(Buffer.concat([v, Buffer.from(salt)])); return v; };
 export const scrypt = (password, salt, n, o, done) => done(null, scryptSync(password, salt));
 export const timingSafeEqual = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);

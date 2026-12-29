@@ -62,7 +62,7 @@ function listRows(ctx, snap) {
     return { id: p.id, name: p.name, state: p.state, paused: !!p.paused, doctor: p.doctor || null, guide: p.guide || null,
       plan: plan ? { key: plan.key, start: plan.start, end: plan.end, state: plan.state, ends_label: plan.ends_label } : null, progress: can(user.role, 'treatment') ? progressOf(of) : null,
       next: next ? { treatment: next.treatment, date: next.date, time: next.time, state: next.state || 'to_confirm' } : null,
-      alerts: alerts.get(p.id)?.length || 0, studies: of.study.length, flags: (p.review_flags?.length || 0) + of.study.filter(r => r.data.review_flag).length, has_access: !!u?.active, last_login: u?.last_login || null };
+      alerts: alerts.get(p.id)?.length || 0, studies: of.study.length, flags: (isHidden(user.role, 'patient', 'review_flags') ? 0 : p.review_flags?.length || 0) + of.study.filter(r => r.data.review_flag).length, has_access: !!u?.active, last_login: u?.last_login || null };
   });
 }
 export function patientList(ctx, { q = '', state = '' }) {

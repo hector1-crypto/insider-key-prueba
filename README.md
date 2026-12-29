@@ -4,10 +4,11 @@ Clinic platform with two sides: the team, where each role sees and changes what 
 
 **Open it:** https://hector1-crypto.github.io/insider-key-prueba/
 
-The page has no patients and no accounts inside. The first time on each device it asks for the clinic's encrypted file and its key; the file is read in the browser, stays there and is not uploaded. After that, everybody signs in with their user and password.
+Everybody signs in with their user and password, on any device. Each account has its own encrypted package in `site/vault/`: it holds only what that account may see and opens only with that user and password, inside the browser.
 
-- Each browser keeps its own copy. To carry changes to another device, use "Save clinic file" on the sign-in page and open that file there.
-- The file holds the whole clinic, so it is only for the team. Do not give it to patients.
+- GitHub Pages cannot receive data, so what a person changes stays, encrypted, in the browser where it was made. Nobody else sees it.
+- Accounts and passwords come from the clinic's private list and cannot be changed from the page.
+- This is a trial. The final version needs a server that decides who reads what (the plan is Odoo).
 
 ## Run it
 
@@ -25,18 +26,18 @@ npm test
 
 ## Real information
 
-Real patients, accounts and files live only in `private/`, which git ignores. They never belong in this repository.
+The readable database, the accounts and the passwords live only in `private/`, which git ignores. They never belong in this repository.
 
 ```bash
-node scripts/export-clinic.mjs
+node scripts/export-vaults.mjs
 ```
 
-It writes the encrypted clinic file and its key in `private/`. Then `node scripts/build-pages.mjs` builds the page and stops if any real name, user, email or phone appears in it.
+It makes the encrypted packages in `private/vault/` and stops if any of them differs from what the server would answer or holds something extra. Then `node scripts/build-pages.mjs --vaults` builds the page and stops if any real name, user, email or phone can be read in it.
 
 ## Folders
 
 - `server/`: accounts, permissions, records, files and alerts
 - `public/`: screens for the patient and the team
 - `demo/`: what lets the server run inside the browser
-- `scripts/`: private import, clinic file, page build and invented people for the tests
+- `scripts/`: private import, encrypted packages, page build and invented people for the tests
 - `tests/`: automatic tests
