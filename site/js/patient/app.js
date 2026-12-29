@@ -2,7 +2,7 @@
 import { h, $, t, tx, api, setLang } from '/insider-key-prueba/js/core.js';
 import { S, load, sees } from './state.js';
 import { keepFocus, card, langSwitch, icon } from './ui.js';
-import { signOut } from './me.js';
+import { signOut, write, changeLanguage } from './me.js';
 import today, { firstName } from './today.js';
 import plan from './plan.js';
 import health from './health.js';
@@ -18,19 +18,31 @@ let read = 0, shown = '';
 const allowed = k => k in PAGES && (k === 'me' || sees(k));
 S.go = (to, arg) => { if (!allowed(to)) return; S.arg = arg; if (location.hash === '#' + to) turn(); else location.hash = to; };
 
-function slide() { const b = $('[aria-current]', nav), pill = $('.pill', nav); if (!pill) return; pill.hidden = !b; if (b) { pill.style.width = b.offsetWidth + 'px'; pill.style.transform = `translateX(${b.offsetLeft}px)`; } }
+function slide() { const b = $('[aria-current]', nav), pill = $('.pill', nav); if (!pill) return; pill.hidden = !b; if (b) { pill.style.width = b.offsetWidth + 'px'; pill.style.transform = `translate(${b.offsetLeft}px,${b.offsetTop}px)`; } }
 function bottom() {
   const keys = Object.keys(PAGES).filter(k => k !== 'me' && sees(k)), sign = keys + t('en', 'es');
-  if (shown !== sign) { shown = sign; nav.setAttribute('aria-label', t('Sections', 'Secciones')); nav.replaceChildren(h('i', { class: 'pill', 'aria-hidden': 'true' }), ...keys.map(k => h('a', { href: '#' + k, 'data-k': 'nav' + k }, icon(k), t(PAGES[k][1], PAGES[k][2])))); }
+  if (shown !== sign) {
+    shown = sign;
+    nav.setAttribute('aria-label', t('Sections', 'Secciones'));
+    const languages = langSwitch(changeLanguage, 'side');
+    nav.replaceChildren(
+      h('img', { class: 'side-logo', src: '/insider-key-prueba/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 }),
+      h('i', { class: 'pill', 'aria-hidden': 'true' }),
+      ...[...keys, 'me'].map(k => h('a', { href: '#' + k, 'data-k': 'nav' + k }, icon(k), t(PAGES[k][1], PAGES[k][2]))),
+      h('button', { type: 'button', class: 'guide', onclick: () => write('Insider Guide') }, icon('chat'), 'Insider Guide'),
+      languages);
+  }
   nav.querySelectorAll('a').forEach(a => { if (a.hash === '#' + S.page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   nav.hidden = false; slide();
 }
 /* still = the same page with new data: no entrance animation and the focus stays. */
 S.render = (still = true) => {
   const arg = S.arg; S.arg = null; page.classList.toggle('still', still); page.dataset.page = document.body.dataset.tone = S.page;
-  const kids = () => [h('div', { class: 'brand' }, h('img', { src: '/insider-key-prueba/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 })), S.page !== 'me' && h('button', { type: 'button', class: 'who', 'data-k': 'who', 'aria-label': firstName() + ' · ' + t('open my profile', 'abrir mi perfil'), onclick: () => S.go('me') }, h('span', { 'aria-hidden': 'true' }, firstName()[0]?.toUpperCase())), ...PAGES[S.page][0](S.render, arg)];
+  const kids = () => [S.page !== 'me' && h('button', { type: 'button', class: 'who', 'data-k': 'who', 'aria-label': firstName() + ' · ' + t('open my profile', 'abrir mi perfil'), onclick: () => S.go('me') }, h('span', { 'aria-hidden': 'true' }, firstName()[0]?.toUpperCase())), ...PAGES[S.page][0](S.render, arg)];
   const y = scrollY; keepFocus(() => page.replaceChildren(...kids().filter(Boolean))); if (still) scrollTo(0, y);
+  const navKey = document.activeElement?.closest('#nav') && document.activeElement.dataset.k;
   document.title = t(PAGES[S.page][1], PAGES[S.page][2]) + ' · INSIDER KEY'; bottom();
+  if (navKey) nav.querySelector(`[data-k="${CSS.escape(navKey)}"]`)?.focus({ preventScroll: true });
 };
 function turn(first) {
   const k = location.hash.slice(1), old = S.page; S.page = allowed(k) ? k : allowed('today') ? 'today' : 'me';
@@ -62,6 +74,7 @@ async function start() {
 
 addEventListener('hashchange', () => S.my && turn());
 addEventListener('resize', slide);
+new ResizeObserver(slide).observe(nav);
 /* Coming back after a while brings fresh data, unless the person is writing. */
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !S.my || nav.hidden || Date.now() - read < 60000 || $('dialog')) return;

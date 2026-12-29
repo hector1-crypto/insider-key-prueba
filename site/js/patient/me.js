@@ -1,6 +1,6 @@
 import { h, t, tx, fmtDate, money, api, leave, setLang, modal } from '/insider-key-prueba/js/core.js';
 import { S, recs, sees, now, send, upcoming, dayOf } from './state.js';
-import { head, card, cols, langSwitch, ask, area, urgent, fileLink, link } from './ui.js';
+import { head, card, fold, icon, langSwitch, ask, area, urgent, fileLink, link } from './ui.js';
 import { payState, shortDate } from './words.js';
 import { remind } from './visits.js';
 
@@ -35,23 +35,40 @@ function papers() {
     pays.length ? h('ul', { class: 'rows' }, pays.map(x => { const state = x.state !== 'paid' && x.due && x.due < now() ? 'overdue' : x.state; return h('li', { class: 'row' }, h('div', { class: 'grow' }, h('p', { class: 'num' }, money(x.amount_cents)), h('p', { class: 'muted small' }, [x.n && t(`payment ${x.n}`, `pago ${x.n}`), state === 'paid' ? x.paid_on && fmtDate(x.paid_on) : x.due && t('for ', 'para el ') + fmtDate(x.due), tx(x.method)].filter(Boolean).join(' · '))), h('span', { class: 'chip still' }, payState(state || 'scheduled'))); })) : h('p', { class: 'muted' }, t('No payments to show.', 'Sin pagos por mostrar.'))];
 }
 
+export const changeLanguage = async l => { setLang(l); S.render(); await api('PATCH', '/me', { lang: l }).catch(() => {}); };
+
 function settings() {
   const next = upcoming()[0], again = h('div', { class: 'field' }, h('label', {}, h('span', {}, t('Repeat the new password', 'Repite la contraseña nueva')), h('input', { type: 'password', name: 'again', required: true, autocomplete: 'new-password' })));
   const field = (name, label, auto, min) => h('label', { class: 'field' }, h('span', {}, label), h('input', { type: 'password', name, required: true, minlength: min, autocomplete: auto }));
-  return card('stack', langSwitch(async l => { setLang(l); S.render(); await api('PATCH', '/me', { lang: l }).catch(() => {}); }),
-    h('div', { class: 'actions' }, next && h('button', { type: 'button', class: 'btn2', onclick: () => remind(next) }, t('Remind me of my visit', 'Recordarme mi cita')), !globalThis.IK_PAGES && h('button', { type: 'button', class: 'btn2', onclick: () => ask(t('Change my password', 'Cambiar mi contraseña'), t('At least 10 characters. Your other devices will be signed out.', 'Mínimo 10 caracteres. Se cerrará la sesión en tus otros dispositivos.'), [field('current', t('Current password', 'Contraseña actual'), 'current-password'), field('next', t('New password', 'Contraseña nueva'), 'new-password', 10), again], t('Save', 'Guardar'), f => { if (f.next !== f.again) throw Object.assign(new Error(t('The two passwords are not the same.', 'Las dos contraseñas no son iguales.')), { status: 400 }); return api('POST', '/password', { current: f.current, next: f.next }); }, t('Password changed', 'Contraseña cambiada')) }, t('Change password', 'Cambiar contraseña')),
-      h('button', { type: 'button', class: 'btn2', onclick: signOut }, t('Sign out', 'Cerrar sesión'))));
+  return card('stack preferences', langSwitch(changeLanguage),
+    h('div', { class: 'actions' }, next && h('button', { type: 'button', class: 'btn2', onclick: () => remind(next) }, t('Remind me of my visit', 'Recordarme mi cita')), !globalThis.IK_PAGES && h('button', { type: 'button', class: 'btn2', onclick: () => ask(t('Change my password', 'Cambiar mi contraseña'), t('At least 10 characters. Your other devices will be signed out.', 'Mínimo 10 caracteres. Se cerrará la sesión en tus otros dispositivos.'), [field('current', t('Current password', 'Contraseña actual'), 'current-password'), field('next', t('New password', 'Contraseña nueva'), 'new-password', 10), again], t('Save', 'Guardar'), f => { if (f.next !== f.again) throw Object.assign(new Error(t('The two passwords are not the same.', 'Las dos contraseñas no son iguales.')), { status: 400 }); return api('POST', '/password', { current: f.current, next: f.next }); }, t('Password changed', 'Contraseña cambiada')) }, t('Change password', 'Cambiar contraseña'))));
 }
 export const signOut = () => leave();
 
 export default function me() {
   const p = S.my.patient, said = recs('message').length, docs = recs('study').filter(x => x.file_id).length, pays = recs('payment').length, wins = recs('reward').length, open = (name, fn) => () => { const d = modal(name, fn()); const c = d.querySelector('.chat'); if (c) c.scrollTop = c.scrollHeight; };
   const row = (name, sub, fn, key) => link(name, sub, open(name, fn), key);
-  return [head(null, tx(p.preferred) || tx(p.name)), cols(
-    [card('', h('ul', { class: 'rows' }, person(tx(p.doctor), t('your doctor', 'tu doctor')), person(tx(p.guide), t('walks with you', 'te acompaña')))),
-      card('', h('ul', { class: 'rows' }, row(t('Questions for my team', 'Preguntas para mi equipo'), said ? t(`${said} messages`, `${said} mensajes`) : t('Write whatever you want to ask', 'Escribe lo que quieras preguntar'), messages, 'mmsg'),
+  const name = tx(p.preferred) || tx(p.name);
+  const level = Math.max(-1, ...recs('reward').map(x => LEVELS.indexOf(x.level)));
+  const team = fold(h('span', { class: 'row' }, icon('me'), t('My team', 'Mi equipo')), null, h('ul', { class: 'rows' },
+    person(tx(p.doctor), t('your doctor', 'tu doctor')), person(tx(p.guide), t('walks with you', 'te acompaña'))));
+  team.open = true;
+  const group = (label, ...items) => h('div', { class: 'stack' }, h('p', { class: 'muted' }, label), ...items);
+  return [head(t('your profile', 'tu perfil'), t('Me', 'Yo')),
+    h('div', { class: 'profile rise' },
+      h('div', { class: 'row' }, h('span', { class: 'face' }, initials(name)), h('p', { class: 'mid' }, name)),
+      sees('rewards') && h('button', { class: 'card stack', type: 'button', onclick: open('Longevity Rewards', rewards) },
+        h('span', { class: 'label' }, 'Longevity Rewards'),
+        level >= 0 && h('span', { class: 'mid' }, LEVELS[level]),
+        h('span', {}, wins ? t(`${wins} benefits`, `${wins} beneficios`) : t('Your benefits, as you advance', 'Tus beneficios, conforme avances')),
+        level >= 0 && h('ol', { class: 'levels' }, LEVELS.map((x,i) => h('li', { class: i <= level ? 'on' : '', 'aria-current': i === level ? 'step' : null }, x))))),
+    h('div', { class: 'pair rise' },
+      group(t('My INSIDERS', 'Mi INSIDERS'), card('account', team, h('ul', { class: 'rows' },
         sees('rewards') && row('Longevity Rewards', wins ? t(`${wins} benefits`, `${wins} beneficios`) : t('Your benefits, as you advance', 'Tus beneficios, conforme avances'), rewards, 'mrew'),
         sees('rewards') && row(t('Pharmacy', 'Farmacia'), t('What your team indicates', 'Lo que tu equipo te indique'), pharmacy, 'mpha'),
-        row(t('Documents and payments', 'Documentos y pagos'), docs || pays ? t(`${docs} documents · ${pays} payments`, `${docs} documentos · ${pays} pagos`) : t('Nothing shared yet', 'Aún no hay nada compartido'), papers, 'mdoc')))],
-    [settings()])];
+        row(t('Documents and payments', 'Documentos y pagos'), docs || pays ? t(`${docs} documents · ${pays} payments`, `${docs} documentos · ${pays} pagos`) : t('Nothing shared yet', 'Aún no hay nada compartido'), papers, 'mdoc')))),
+      group(t('Support', 'Soporte'), card('', h('ul', { class: 'rows' },
+        row(t('Questions for my team', 'Preguntas para mi equipo'), said ? t(`${said} messages`, `${said} mensajes`) : t('Write whatever you want to ask', 'Escribe lo que quieras preguntar'), messages, 'mmsg')))),
+      group(t('Preferences', 'Preferencias'), settings())),
+    h('button', { type: 'button', class: 'btn2 logout', onclick: signOut }, t('Sign out', 'Cerrar sesión'))];
 }

@@ -32,7 +32,7 @@ if (vaults) for (const f of readdirSync(join(root, 'private/vault'))) {
 writeFileSync(join(out, '.nojekyll'), '');
 
 /* Last lock: no data files except the encrypted packages, and if the real list is on this computer, none of its names, users, emails or phones may appear in what is published. */
-const extra = walk(out).filter(f => !/\.(m?js|css|html|png)$|\.nojekyll$|\/vault\/[0-9a-f]{32}\.bin$/.test(f)); if (extra.length) { rmSync(out, { recursive: true, force: true }); throw new Error('Unexpected file: ' + extra[0]); }
+const extra = walk(out).filter(f => !/\.(m?js|css|html|png|woff2)$|\.nojekyll$|\/vault\/[0-9a-f]{32}\.bin$/.test(f)); if (extra.length) { rmSync(out, { recursive: true, force: true }); throw new Error('Unexpected file: ' + extra[0]); }
 const lists = ['patients.json', 'patients-fuera.json'].map(f => join(root, 'private', f)).filter(f => existsSync(f));
 if (lists.length) {
   const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), words = new Set();
