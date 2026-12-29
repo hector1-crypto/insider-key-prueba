@@ -32,5 +32,21 @@ export function toast(text) { $('.toast')?.remove(); const n = h('div', { class:
 export function wave(btn) { const c = btn.closest('.card'); if (!c) return; const a = btn.getBoundingClientRect(), b = c.getBoundingClientRect(), w = h('div', { class: 'wave', 'aria-hidden': 'true' }); w.style.setProperty('--wx', a.x + a.width / 2 - b.x + 'px'); w.style.setProperty('--wy', a.y + a.height / 2 - b.y + 'px'); c.append(w); c.classList.add('lit'); setTimeout(() => { w.remove(); c.classList.remove('lit'); }, 2400); }
 export function modal(title, ...kids) { const d = h('dialog', { 'aria-label': title }, h('div', { class: 'between' }, h('h2', {}, title), h('button', { class: 'chip', type: 'button', onclick: () => d.close() }, t('Close', 'Cerrar'))), h('div', { class: 'stack', style: 'margin-top:16px' }, kids)); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); return d; }
 export const bar = v => { const i = h('i'); i.style.transform = 'scaleX(0)'; requestAnimationFrame(() => requestAnimationFrame(() => { i.style.transform = `scaleX(${Math.max(0, Math.min(1, v || 0))})`; })); return h('div', { class: 'bar', 'aria-hidden': 'true' }, i); };
+/* A figure counts up once when it appears; the final value is there from the start for screen readers and reduced motion. */
+export function countUp(n, v) {
+  if (typeof v !== 'number' || v < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return n;
+  const t0 = performance.now(), step = now => { const p = Math.min(1, Math.max(0, now - t0) / 800); n.textContent = Math.round(v * (1 - (1 - p) ** 3)); if (p < 1) requestAnimationFrame(step); };
+  n.setAttribute('aria-label', v); requestAnimationFrame(step); return n;
+}
 export const STATUS = { optimal: ['Optimal', 'Óptimo'], improve: ['To improve', 'Por mejorar'], important: ['Important', 'Importante'], priority: ['Priority', 'Prioritario'] };
 export const status = k => h('span', { class: 'st ' + (STATUS[k] ? k : '') }, STATUS[k] ? t(...STATUS[k]) : t('Pending review', 'Por revisar'));
+
+/* Signing out always leaves: it does not wait for a slow answer or for another tab, and the key of this tab is gone first. */
+export async function leave() {
+  const told = api('POST', '/logout').catch(() => {});
+  await Promise.race([told, new Promise(ok => setTimeout(ok, 1200))]);
+  if (globalThis.IK_PAGES) try { sessionStorage.removeItem('ik-vault'); sessionStorage.removeItem('ik-session'); } catch { /* nothing kept */ }
+  location.replace('/');
+}
+/* Going back after signing out never shows the page that was open. */
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });

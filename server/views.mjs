@@ -45,10 +45,10 @@ export const currentPlan = plans => [...plans].sort((a, b) => planRank(a) - plan
 export function sessionsOf(of) {
   const plan = currentPlan(of.plan)?.data, list = of.treatment.map(r => r.data).filter(d => !plan || !d.plan || d.plan === plan.key);
   const total = list.reduce((n, d) => n + (d.sessions || 0), 0), done = list.reduce((n, d) => n + Math.min(d.done || 0, d.sessions || 0), 0);
-  return { done, total };
+  return { done, total, known: list.some(d => typeof d.done === 'number') };
 }
 export function progressOf(of) {
-  const { done, total } = sessionsOf(of); if (total) return done / total;
+  const { done, total, known } = sessionsOf(of); if (total && known) return done / total;
   const told = currentPlan(of.plan)?.data.progress_reported, n = typeof told === 'number' ? told : /^\s*\d+([.,]\d+)?\s*%?\s*$/.test(told || '') ? parseFloat(told.replace(',', '.')) : NaN;
   return Number.isNaN(n) || n > 100 ? null : n > 1 || /%/.test(String(told)) ? n / 100 : n;
 }

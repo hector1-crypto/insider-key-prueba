@@ -1,5 +1,6 @@
 /* Patient View: a phone-size drawing of exactly what GET view-as answers. It never adds data of its own. */
 import { h, t, tx, api, fmtDate, money, today, bar, status } from '../core.js';
+import { dueOn, counted } from '../routine.js';
 import { opt, OPT } from './schema.js';
 import { ring, spark, state, tile, pillsSmall, dots } from './ui.js';
 
@@ -30,15 +31,15 @@ const sessions = my => { const p = planOf(my), l = rec(my, 'treatment').map(r =>
 const PAGES = {
   today(my, see) {
     const p = my.patient, hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Mexico_City' }).format(new Date())), hello = hour < 12 ? t('good morning', 'buenos días') : hour < 19 ? t('good afternoon', 'buenas tardes') : t('good evening', 'buenas noches');
-    const day = Object.keys(OPT.days)[(new Date(today() + 'T00:00:00Z').getUTCDay() + 6) % 7], routine = rec(my, 'supplement').filter(({ data: d }) => (!d.start || d.start <= today()) && (!d.end || d.end >= today()) && (!d.days?.length || d.days.includes(day))), did = new Set(rec(my, 'log').filter(r => r.data.date === today() && r.data.done).map(r => r.data.item)), isDone = r => did.has(plainName(r.data.name) + ' · ' + (r.data.time || 'application'));
+    const routine = rec(my, 'supplement').filter(({ data: d }) => dueOn(d, planOf(my), my.today || today())), did = new Set(rec(my, 'log').filter(r => r.data.date === today() && r.data.done).map(r => r.data.item)), isDone = r => did.has(plainName(r.data.name) + ' · ' + (r.data.time || 'application'));
     return [h('div', {}, h('p', { class: 'label' }, fmtDate(my.today || today(), { weekday: 'long', day: 'numeric', month: 'long' })), h('h1', {}, `${hello}, ${p.preferred || p.name.split(' ')[0]}`)), visitCard(nextVisit(my)),
       see.has('routine') ? card(t("today's routine", 'rutina de hoy') + ` · ${routine.filter(isDone).length} ${t('of', 'de')} ${routine.length}`, routine.length ? routine.map(r => h('div', { class: 'row line' }, h('span', { class: 'check' + (isDone(r) ? ' on' : ''), 'aria-hidden': 'true' }), h('span', { class: 'grow' }, tx(r.data.name), h('span', { class: 'muted block' }, dots(tx(r.data.dose), opt('time', r.data.time)))), isDone(r) ? h('span', { class: 'sr' }, t('done', 'hecho')) : null)) : none(t('No routine yet', 'Aún sin rutina'))) : null];
   },
   plan(my, see) {
     const [d, n, l] = sessions(my), plan = planOf(my), areas = Object.keys(OPT.area).filter(a => l.some(x => x.area === a));
-    return [h('div', {}, h('p', { class: 'label' }, plan ? (plan.start || plan.end ? `${fmtDate(plan.start)} – ${fmtDate(plan.end)}` : tx(plan.ends_label) || t('dates pending', 'fechas pendientes')) : t('plan pending', 'plan pendiente')), h('h1', {}, t('your Longevity Journey', 'tu Longevity Journey'))), h('section', { class: 'card row' }, ring(n ? d / n : 0, t('Progress', 'Avance')), h('p', {}, n ? t(`${d} of ${n} sessions`, `${d} de ${n} sesiones`) : t('sessions pending', 'sesiones pendientes'))),
+    return [h('div', {}, h('p', { class: 'label' }, plan ? (plan.start || plan.end ? `${fmtDate(plan.start)} – ${fmtDate(plan.end)}` : tx(plan.ends_label) || t('dates pending', 'fechas pendientes')) : t('plan pending', 'plan pendiente')), h('h1', {}, t('your Longevity Journey', 'tu Longevity Journey'))), h('section', { class: 'card row' }, ring(n && counted(l) ? d / n : 0, t('Progress', 'Avance')), h('p', {}, n && !counted(l) ? t(`${n} sessions · progress to confirm`, `${n} sesiones · avance por confirmar`) : n ? t(`${d} of ${n} sessions`, `${d} de ${n} sesiones`) : t('sessions pending', 'sesiones pendientes'))),
       plan?.phases?.length ? card(t('phases', 'fases'), plan.phases.map((p, i) => h('div', {}, h('strong', {}, `${i + 1}. ${tx(p.name)}`), h('p', { class: 'muted' }, tx(p.focus))))) : null,
-      areas.length ? card(t('areas', 'áreas'), areas.map((a, i) => { const x = l.filter(y => y.area === a), s = x.reduce((k, y) => k + (y.sessions || 0), 0), e = x.reduce((k, y) => k + Math.min(y.done || 0, y.sessions || 0), 0); return h('div', { class: 'stack tight' }, h('div', { class: 'between' }, h('span', {}, String(i + 1).padStart(2, '0') + ' ' + opt('area', a)), h('span', { class: 'num' }, s ? `${e}/${s}` : '—')), bar(s ? e / s : 0)); })) : null,
+      areas.length ? card(t('areas', 'áreas'), areas.map((a, i) => { const x = l.filter(y => y.area === a), s = x.reduce((k, y) => k + (y.sessions || 0), 0), e = x.reduce((k, y) => k + Math.min(y.done || 0, y.sessions || 0), 0); return h('div', { class: 'stack tight' }, h('div', { class: 'between' }, h('span', {}, String(i + 1).padStart(2, '0') + ' ' + opt('area', a)), h('span', { class: 'num' }, s ? (counted(x) ? `${e}/${s}` : s) : '—')), bar(s ? e / s : 0)); })) : null,
       see.has('peptides') ? rec(my, 'peptide').map(({ data: p }) => card(t('peptides', 'péptidos'), h('strong', {}, tx(p.name)), h('p', { class: 'muted' }, dots([p.applied, p.indicated].every(x => typeof x === 'number') && t(`${p.applied} of ${p.indicated} applied`, `${p.applied} de ${p.indicated} aplicadas`), tx(p.scheme))))) : null];
   },
   health(my) {

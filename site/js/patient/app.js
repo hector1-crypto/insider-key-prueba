@@ -27,7 +27,7 @@ function bottom() {
 }
 /* still = the same page with new data: no entrance animation and the focus stays. */
 S.render = (still = true) => {
-  const arg = S.arg; S.arg = null; page.classList.toggle('still', still); page.dataset.page = S.page;
+  const arg = S.arg; S.arg = null; page.classList.toggle('still', still); page.dataset.page = document.body.dataset.tone = S.page;
   const kids = () => [h('div', { class: 'brand' }, h('img', { src: '/insider-key-prueba/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 })), S.page !== 'me' && h('button', { type: 'button', class: 'who', 'data-k': 'who', 'aria-label': firstName() + ' · ' + t('open my profile', 'abrir mi perfil'), onclick: () => S.go('me') }, h('span', { 'aria-hidden': 'true' }, firstName()[0]?.toUpperCase())), ...PAGES[S.page][0](S.render, arg)];
   const y = scrollY; keepFocus(() => page.replaceChildren(...kids().filter(Boolean))); if (still) scrollTo(0, y);
   document.title = t(PAGES[S.page][1], PAGES[S.page][2]) + ' · INSIDER KEY'; bottom();

@@ -40,10 +40,10 @@ export function computeAlerts(x, today) {
   }
   const plan = currentPlan(pub('plan'));
   if (plan && ['active', 'closing'].includes(plan.data.state)) {
-    const d = plan.data, left = d.end ? daysBetween(today, d.end) : null, { done, total } = sessionsOf({ plan: [plan], treatment: pub('treatment') });
+    const d = plan.data, left = d.end ? daysBetween(today, d.end) : null, { done, total, known } = sessionsOf({ plan: [plan], treatment: pub('treatment') });
     if (left !== null && left >= 0 && left <= 7) add('plan_ending', plan.id, 'mid', d.end, `${d.key} ends ${days(left)[0]}`, `${d.key} termina ${days(left)[1]}`);
     for (const f of d.phases || []) if (f.start && daysBetween(today, f.start) >= 0 && daysBetween(today, f.start) <= 3) { const [en, es] = days(daysBetween(today, f.start)); add('phase_start', plan.id, 'low', f.start, `Phase starts ${en}: ${loc(f.name)}`, `Empieza fase ${es}: ${loc(f.name, 'es')}`); }
-    if (total) {
+    if (total && known) {
       const reached = [100, 75, 50, 25].find(m => (done / total) * 100 >= m);
       if (reached) add('milestone', `${plan.id}.${reached}`, 'low', null, `Reached ${reached}% of the sessions`, `Llegó al ${reached}% de las sesiones`);
       if (d.start && d.end && d.end > d.start && today > d.start && today <= d.end) {

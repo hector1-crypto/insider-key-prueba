@@ -1,5 +1,6 @@
 import { h, t, tx, bar, fmtDate, modal } from '/js/core.js';
-import { S, recs, sees, upcoming, now, plan, treatments, progress, marked, mark, itemOf, nameOf, act, list, send } from './state.js';
+import { counted, dueOn } from '/js/routine.js';
+import { S, recs, sees, upcoming, now, plan, treatments, progress, marked, mark, itemOf, between, nameOf, act, list, send } from './state.js';
 import { head, card, title, empty, cols, gauge, icon, live, fold, calmly, ask, area, urgent, num } from './ui.js';
 import { areaName, planState, shortDate, moment, MOMENTS } from './words.js';
 
@@ -13,41 +14,44 @@ function phases(p) {
   if (phase === null || phase >= l.length) phase = Math.max(0, current);
   return live('card stack', up => { const x = l[phase]; return [
     h('div', { class: 'segs', role: 'group', 'aria-label': t('Phases', 'Fases') }, l.map((_, i) => h('button', { type: 'button', class: 'chip', 'data-k': 'phase' + i, 'aria-pressed': String(i === phase), onclick: () => { phase = i; up(); } }, t(`phase ${i + 1}`, `fase ${i + 1}`)))),
-    h('div', {}, h('p', { class: 'lead' }, tx(x.name) || t(`Phase ${phase + 1}`, `Fase ${phase + 1}`)), h('p', { class: 'label' }, span(x.start, x.end) + (phase === current ? ' · ' + t('you are here', 'estás aquí') : ''))), tx(x.focus) && h('p', { class: 'muted' }, tx(x.focus))]; });
+    h('div', {}, h('p', { class: 'lead' }, tx(x.name) || t(`Phase ${phase + 1}`, `Fase ${phase + 1}`)), h('p', { class: 'label' }, span(x.start, x.end) + (phase === current ? ' · ' + t('you are here', 'estás aquí') : ''))), phase === current && x.end && bar((between(x.start, now()) + 1) / (between(x.start, x.end) + 1)), tx(x.focus) && h('p', { class: 'muted' }, tx(x.focus))]; });
 }
 
+const sessions = n => (n === 1 ? t('1 session', '1 sesión') : t(`${n} sessions`, `${n} sesiones`));
 function treatment(x) {
-  const total = +x.sessions || 0, done = Math.min(+x.done || 0, total), next = upcoming().filter(a => tx(a.treatment) === tx(x.name))[0];
+  const known = counted([x]), total = +x.sessions || 0, done = Math.min(+x.done || 0, total), next = upcoming().filter(a => tx(a.treatment) === tx(x.name))[0];
   return h('li', {}, h('button', { type: 'button', class: 'line', onclick: () => modal(tx(x.name),
-    h('p', { class: 'label num' }, areaName(x.area) + ' · ' + (total ? t(`${done} of ${total} sessions`, `${done} de ${total} sesiones`) : t('sessions pending', 'sesiones por definir'))),
-    total > 0 && total <= 24 && h('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: total }, (_, i) => h('i', { class: i < done ? 'on' : null }))),
+    h('p', { class: 'label num' }, areaName(x.area) + ' · ' + (total ? known ? t(`${done} of ${total} sessions`, `${done} de ${total} sesiones`) : sessions(total) + ' · ' + t('progress to confirm', 'avance por confirmar') : t('sessions pending', 'sesiones por definir'))),
+    known && total > 0 && total <= 24 && h('div', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: total }, (_, i) => h('i', { class: i < done ? 'on' : null }))),
     fact(t('before', 'antes'), x.before, t('No special preparation noted.', 'Sin preparación especial anotada.')), fact(t('after', 'después'), x.after, t('Your team will tell you at your visit.', 'Tu equipo te lo dice en tu cita.')),
     x.with && fact(t('with', 'con'), x.with), next && h('button', { type: 'button', class: 'btn', onclick: e => { e.target.closest('dialog').close(); S.go('visits', next.date); } }, t('See my visit of ', 'Ver mi cita del ') + shortDate(next.date))) },
-    h('span', { class: 'grow' }, tx(x.name)), h('span', { class: 'num muted' }, total ? `${done}/${total}` : t('to define', 'por definir')), icon('right')));
+    h('span', { class: 'grow' }, tx(x.name)), h('span', { class: 'num muted' }, total ? (known ? `${done}/${total}` : total) : t('to define', 'por definir')), icon('right')));
 }
 export const fact = (label, text, none) => h('div', {}, h('p', { class: 'label' }, label), ...(list(text).length ? list(text) : [none]).filter(Boolean).map(x => h('p', {}, x)));
 
 function areas() {
   const all = treatments(), used = AREAS.map(a => [a, all.filter(x => (AREAS.includes(x.area) ? x.area : 'other') === a)]).filter(x => x[1].length);
   if (!used.length) return card('', title(t('your treatments', 'tus tratamientos')), empty(t('Your team is preparing your treatments', 'Tu equipo está preparando tus tratamientos'), t('Each one will show its sessions, what to do before and after.', 'Cada uno mostrará sus sesiones, qué hacer antes y después.')));
-  return card('', title(t('your treatments', 'tus tratamientos')), h('ul', { class: 'areas' }, used.map(([a, l], i) => {
+  return card('', title(t('your treatments', 'tus tratamientos')), h('ul', { class: 'areas' }, used.map(([a, l]) => {
     const total = l.reduce((n, x) => n + (+x.sessions || 0), 0), done = l.reduce((n, x) => n + Math.min(+x.done || 0, +x.sessions || 0), 0), box = h('ul', { class: 'inner', id: 'area-' + a, hidden: !opened.has(a) }, l.map(treatment));
     const b = h('button', { type: 'button', class: 'area', 'data-k': 'a' + a, 'aria-expanded': String(!box.hidden), 'aria-controls': 'area-' + a, onclick: () => { box.hidden = !box.hidden; box.hidden ? opened.delete(a) : opened.add(a); b.setAttribute('aria-expanded', String(!box.hidden)); } },
-      h('span', { class: 'between' }, h('span', {}, h('span', { class: 'label num' }, String(i + 1).padStart(2, '0') + '  '), areaName(a)), h('span', { class: 'num' }, done + '/' + total)), bar(total ? done / total : 0));
-    return h('li', {}, b, box);
+      h('span', { class: 'between' }, h('span', {}, h('i', { class: 'lamp', 'aria-hidden': 'true' }), areaName(a)), h('span', { class: 'num' }, counted(l) ? done + '/' + total : total ? sessions(total) : '')), counted(l) && bar(total ? done / total : 0));
+    return h('li', { 'data-area': a }, b, box);
   })));
 }
 
 function peptide(x) {
   const both = typeof x.indicated === 'number' && typeof x.applied === 'number', left = both ? Math.max(0, x.indicated - x.applied) : null, mine = recs('log').filter(l => l.done && l.item === itemOf(x)).length, today = marked(itemOf(x)), react = recs('reaction').filter(r => r.peptide === nameOf(x)).at(-1);
+  const due = today || dueOn({ ...x, dose: x.scheme }, plan(), now()), facts = [[t('indicated', 'indicados'), x.indicated], [t('applied', 'aplicados'), x.applied], [t('delivered', 'entregados'), x.delivered], [t('pending', 'pendientes'), left]].filter(([, v]) => v !== null && v !== undefined && v !== '');
   const kind = { syringe: t('syringe', 'jeringa'), vial: t('vial', 'vial') }[x.presentation];
   return card('', title(tx(x.name), kind), tx(x.scheme) && h('p', { class: 'muted' }, tx(x.scheme)),
-    h('dl', { class: 'four' }, [[t('indicated', 'indicados'), x.indicated], [t('applied', 'aplicados'), x.applied], [t('delivered', 'entregados'), x.delivered], [t('pending', 'pendientes'), left]].map(([k, v]) => h('div', {}, h('dt', { class: 'label' }, k), h('dd', { class: (typeof v === 'number' || !v ? 'mid' : 'small') + ' num' }, num(v ?? '–'))))),
+    facts.length > 0 && h('dl', { class: 'four' }, facts.map(([k, v]) => h('div', {}, h('dt', { class: 'label' }, k), h('dd', { class: (typeof v === 'number' ? 'mid' : 'small') + ' num' }, num(v))))),
+    !due && h('p', { class: 'lead' }, x.end && x.end < now() ? t('Its dates have ended. Ask your team before you apply more.', 'Sus fechas ya terminaron. Pregunta a tu equipo antes de aplicar más.') : x.start && x.start > now() ? t('Starts on ', 'Empieza el ') + shortDate(x.start) : t('Not for today. Your team will tell you which day to apply it.', 'No es para hoy. Tu equipo te dirá qué día aplicarlo.')),
     x.next_delivery && h('p', { class: 'muted' }, t('next delivery: ', 'próxima entrega: ') + fmtDate(x.next_delivery)),
     mine > 0 && h('p', { class: 'muted' }, t(`${mine} marked by you`, `${mine} marcadas por ti`) + (today ? ' · ' + t('today is marked', 'la de hoy ya está') : '') + '. ' + t('Your team updates the count.', 'Tu equipo actualiza la cuenta.')),
     react && h('p', { class: 'muted small' }, t('Reaction reported. Your team can see it.', 'Reacción reportada. Tu equipo ya la puede ver.')),
     h('div', { class: 'actions' },
-      h('button', { type: 'button', class: today ? 'btn2' : 'btn', 'data-k': 'm' + x.id, onclick: e => act(e.currentTarget, () => mark(itemOf(x), !today), today ? t('Mark removed', 'Marca quitada') : t('Application marked', 'Aplicación marcada')) }, today ? t('Undo mark', 'Quitar marca') : t('Mark application', 'Marcar aplicación')),
+      due && h('button', { type: 'button', class: today ? 'btn2' : 'btn', 'data-k': 'm' + x.id, onclick: e => act(e.currentTarget, () => mark(itemOf(x), !today), today ? t('Mark removed', 'Marca quitada') : t('Application marked', 'Aplicación marcada')) }, today ? t('Undo mark', 'Quitar marca') : t('Mark application', 'Marcar aplicación')),
       h('button', { type: 'button', class: 'btn2', onclick: () => modal(tx(x.name) + ' · ' + t('how to', 'cómo se aplica'), ...(list(x.how_to).length ? list(x.how_to).flatMap(y => y.split('\n')).filter(Boolean).map(y => h('p', {}, y)) : [h('p', {}, t('Your team has not written the steps yet. Ask them before you apply it.', 'Tu equipo aún no escribe los pasos. Pregúntales antes de aplicarlo.'))]), urgent()) }, t('How to', 'Cómo se aplica')),
       h('button', { type: 'button', class: 'btn2', onclick: () => ask(t('Report a reaction', 'Reportar una reacción'), tx(x.name), [area('text', t('What did you feel, and since when?', '¿Qué sentiste y desde cuándo?')), urgent()], t('Send to my team', 'Enviar a mi equipo'), f => send('reaction', { text: f.text, peptide: nameOf(x) }), t('Your team has it', 'Tu equipo ya lo tiene')) }, t('I had a reaction', 'Tuve una reacción'))));
 }
@@ -64,10 +68,10 @@ export default function planPage() {
   const goals = p?.objectives || [], none = !peps.length && !recs('supplement').length;
   return [top, cols([
     go ? card('prog', gauge('plan', go.value, { ring: true, label: t('progress', 'de avance') }), h('div', {}, h('p', { class: 'lead num' }, go.total ? t(`${go.done} of ${go.total} sessions`, `${go.done} de ${go.total} sesiones`) : t('progress noted by your clinic', 'avance anotado por tu clínica')), p && h('p', { class: 'muted' }, p.start || p.end ? span(p.start, p.end, tx(p.ends_label)) : tx(p.ends_label) || t('dates pending', 'fechas pendientes'))))
-      : p && card('', h('p', { class: 'lead' }, planState(p.state)), h('p', { class: 'muted' }, span(p.start, p.end, tx(p.ends_label))), /\d/.test(tx(p.progress_reported)) && h('p', { class: 'muted' }, t('progress noted by your clinic: ', 'avance anotado por tu clínica: ') + tx(p.progress_reported))),
+      : p && card('', h('p', { class: 'lead' }, planState(p.state)), treatments().some(x => +x.sessions) && h('p', { class: 'muted' }, t('Your team will confirm how many sessions you have done.', 'Tu equipo confirmará cuántas sesiones llevas.')), h('p', { class: 'muted' }, span(p.start, p.end, tx(p.ends_label))), /\d/.test(tx(p.progress_reported)) && h('p', { class: 'muted' }, t('progress noted by your clinic: ', 'avance anotado por tu clínica: ') + tx(p.progress_reported))),
     p && phases(p),
     goals.length > 0 && fold(t('What we want to achieve', 'Lo que queremos lograr'), goals.length, h('ul', { class: 'rows' }, goals.map(x => h('li', { class: 'supp' }, tx(x)))))],
   [areas(), none && sees('routine') && h('p', { class: 'muted aside' }, t('Your care at home will appear here when your doctor indicates it.', 'Tu cuidado en casa aparecerá aquí cuando tu doctor lo indique.'))],
   none ? null : [...(sees('peptides') ? peps.map(peptide) : []),
-    ...(sees('routine') ? [daily('supplement', t('Supplements', 'Suplementos')), daily('skincare', 'Skincare'), daily('habit', t('Habits', 'Hábitos'))] : [])])];
+    ...(sees('routine') ? [['finished', 'paused'].includes(p?.state) && recs('supplement').length > 0 && h('p', { class: 'muted aside' }, p.state === 'paused' ? t('Your plan is paused. Ask your team before you continue any of this.', 'Tu plan está en pausa. Pregunta a tu equipo antes de seguir con esto.') : t('This is from your finished plan. Ask your team before you continue any of this.', 'Esto es de tu plan terminado. Pregunta a tu equipo antes de seguir con esto.')), daily('supplement', t('Supplements', 'Suplementos')), daily('skincare', 'Skincare'), daily('habit', t('Habits', 'Hábitos'))] : [])])];
 }

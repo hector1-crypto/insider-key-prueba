@@ -1,0 +1,49 @@
+/* Frosted blue glass. Loaded last: it only dresses the pieces; sizes, colors per section and movement live in the other files. */
+:root{--r:28px;--r-s:18px;--frost:url(/insider-key-prueba/img/frost.png);--pane:rgba(12,54,94,.5);--pane-bar:rgba(10,44,78,.74);--pane-deep:rgba(15,50,82,.86);
+--rim:inset 0 1px 0 rgba(255,255,255,.26),inset 0 0 0 1px rgba(184,222,250,.13),inset 0 -22px 44px -34px rgba(150,212,255,.34);--lift:0 22px 44px -28px rgba(0,8,22,.85);
+--haze:blur(20px) saturate(1.45)}
+/* shapes with an edge behind the panes: without them there is nothing for the glass to blur */
+html::before{content:"";position:fixed;z-index:-1;inset:-12vmax;pointer-events:none;background:
+radial-gradient(circle 21vmax at 18% 30%,rgba(66,150,222,.13),rgba(66,150,222,.23) 84%,transparent),radial-gradient(circle 13vmax at 79% 20%,rgba(84,190,226,.1),rgba(84,190,226,.18) 82%,transparent),
+radial-gradient(circle 26vmax at 86% 80%,rgba(46,112,204,.14),rgba(46,112,204,.27) 86%,transparent),radial-gradient(circle 11vmax at 38% 84%,rgba(98,186,240,.08),rgba(98,186,240,.2) 82%,transparent);animation:float 26s ease-in-out infinite alternate}
+@keyframes float{to{transform:translate(5vmax,-4vmax) rotate(9deg)}}
+
+.card:not(.card .card,dialog .card),.gate-in>.card{border-radius:var(--r);background:var(--frost),linear-gradient(150deg,rgba(214,238,255,.1),rgba(214,238,255,.02) 38%,color-mix(in srgb,var(--a) 9%,transparent)),var(--pane);-webkit-backdrop-filter:var(--haze);backdrop-filter:var(--haze);box-shadow:var(--rim),var(--lift)}
+/* the light that runs along the cut of the glass */
+.card:not(.card .card,dialog .card)::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(140deg,rgba(255,255,255,.62),rgba(255,255,255,.05) 30%,transparent 62%,color-mix(in srgb,var(--b) 60%,transparent));-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.gate-in>.card{padding:26px 22px}
+/* long boards keep the look and skip the live blur, so they scroll smoothly */
+:is(.board,.week,.phone) .card{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+@media(hover:hover){:is(a,button).card:hover{box-shadow:var(--rim),0 28px 48px -24px rgba(0,8,22,.95)!important}}
+
+/* small pieces: polished edge, no blur of their own */
+.btn2,.chip,.who,.team .langs,.tag,.face,.avatar,.segs{box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 1px rgba(184,222,250,.1)}
+.record .item-below .btn2,.segs .chip:not([aria-pressed=true]){box-shadow:none}
+.btn{box-shadow:inset 0 1px 0 #fff,0 12px 26px -16px color-mix(in srgb,var(--a) 80%,#000)}
+.segs{background:rgba(6,24,44,.4)}.field :is(input,select,textarea){background-color:rgba(5,24,44,.42);box-shadow:inset 0 2px 8px -4px rgba(0,6,16,.8)}
+
+.avatar{background:linear-gradient(135deg,color-mix(in srgb,var(--p,#6cc4ff) 34%,#0d3358),color-mix(in srgb,var(--p,#6cc4ff) 14%,#0d3358))}
+::placeholder{color:var(--ink2);opacity:.82}
+.pill{background:linear-gradient(120deg,color-mix(in srgb,var(--a) 24%,transparent),color-mix(in srgb,var(--b) 12%,transparent))}
+
+/* the bars: rounded panes that float over the page */
+.nav,.tabs{inset:auto 12px calc(12px + env(safe-area-inset-bottom));max-width:480px;margin-inline:auto;padding:6px;border-radius:999px;background:var(--frost),linear-gradient(180deg,rgba(214,238,255,.1),rgba(214,238,255,.02)),var(--pane-bar);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);box-shadow:var(--rim),0 20px 40px -18px rgba(0,8,22,.95)}
+.pill,.tabs [aria-current]{border-radius:999px;box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 0 0 1px rgba(200,230,250,.14)}
+.tabs>*{border-radius:999px}.tabs [aria-current]{background:linear-gradient(120deg,color-mix(in srgb,var(--a) 24%,transparent),color-mix(in srgb,var(--b) 12%,transparent))}
+@media(min-width:720px){.nav{inset:16px 0 auto;width:fit-content;max-width:none;padding:5px}.pill{top:5px}}
+@media(min-width:861px){#side{top:14px;height:calc(100dvh - 28px);margin:14px 0 14px 14px;border-radius:32px;padding-top:24px;background:var(--frost),linear-gradient(165deg,rgba(214,238,255,.13),rgba(214,238,255,.02) 45%),var(--pane);-webkit-backdrop-filter:var(--haze);backdrop-filter:var(--haze);box-shadow:var(--rim),var(--lift)}.team #app{grid-template-columns:276px minmax(0,1fr)}.tabs{display:none}}
+@media(max-width:860px){#side{border-radius:0 32px 32px 0;background:var(--frost),linear-gradient(165deg,rgba(214,238,255,.12),transparent 45%),var(--pane-deep);-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);box-shadow:var(--rim)}}
+#side nav a,#side .glide,.more-menu>summary{border-radius:999px}#side .glide{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(200,230,250,.12)}
+
+/* windows: what is behind is blurred by the veil, so notices inside a window keep their place on the screen */
+dialog{border-radius:32px;background:var(--frost),linear-gradient(160deg,rgba(214,238,255,.13),transparent 40%),var(--pane-deep);box-shadow:var(--rim),0 40px 80px -30px #000}
+dialog::backdrop{background:rgba(4,16,32,.5);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
+@media(max-width:719px){dialog:not(.sheet){border-radius:32px 32px 0 0}}
+.sheet-head,.foot{background:rgba(18,58,94,.8);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.phone{border-radius:44px}.phone-nav{background:rgba(22,66,104,.94)!important;box-shadow:var(--rim)}
+.item-main,.item>.grid2,.diff>div,.visit,.patients .tr,.tight-card{border-radius:20px}
+
+@media(prefers-reduced-motion:reduce){html::before{animation:none}}
+/* people who ask for less transparency, and browsers without blur, get solid blue panes */
+@media(prefers-reduced-transparency:reduce){:root{--pane:#123a5c;--pane-bar:#123a5c;--pane-deep:#123a5c;--haze:none}.sheet-head,.foot{background:#123a5c}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--pane:rgba(18,58,92,.82);--pane-bar:rgba(16,52,84,.97);--pane-deep:#123a5c}}

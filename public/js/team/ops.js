@@ -1,5 +1,5 @@
 /* Daily operation: today, board, lab inbox, schedule, alerts, peptides, rewards, reports and settings. */
-import { h, t, tx, api, fmtDate, money, today, wave, bar } from '../core.js';
+import { h, t, tx, api, fmtDate, money, today, wave, bar, countUp } from '../core.js';
 import { KINDS, OPT, opt } from './schema.js';
 import { app, can, has, load, run, say, sure, small, chip, dot, state, empty, head, pageHead, avatar, patientState, patientLink, flagBox, ring, progress, pills, showPassword, short, stamp, plural, addDays, urgency, URGENCY, patientSelect, sheet, tile, visibility, errText, dots, firstName, wholeName, fold, flagLine, someOf } from './ui.js';
 import { editRecord, editable, formSheet, originalLink, fileLink } from './forms.js';
@@ -7,7 +7,7 @@ import { getFile, visitActions, four, deliver } from './patient.js';
 
 const who = r => (can('patient', 'R') ? h('a', { href: patientLink(r.patient_id) }, r.patient) : h('span', {}, r.patient));
 const ctxOf = r => ({ patient: { id: r.patient_id, name: r.patient }, records: {} });
-const tiles = list => h('div', { class: 'stats' }, list.filter(Boolean).map(([l, v, href]) => h(href ? 'a' : 'div', { class: 'stat', href }, h('b', { class: 'num' }, v ?? '—'), h('span', { class: 'label' }, l))));
+const tiles = list => h('div', { class: 'stats' }, list.filter(Boolean).map(([l, v, href]) => h(href ? 'a' : 'div', { class: 'stat', href }, countUp(h('b', { class: 'num' }, v ?? '—'), v), h('span', { class: 'label' }, l))));
 /* Chooses a patient, then runs next(file). */
 function withPatient(title, next) {
   const box = h('div', { class: 'stack' }), d = sheet(title, box, { cls: 'center' });

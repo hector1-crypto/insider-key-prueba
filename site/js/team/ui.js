@@ -31,7 +31,8 @@ export const initials = n => String(n || '').split(/\s+/).filter(w => w && !TITL
 /* Accounts named after their role (or numbered, like "Doctor Insiders 1") are called by their whole name. */
 export const ROLE_NAMES = { clinical_assistant: 'Clinical Assistant', insider_guide: 'Insider Guide', admin_finance: 'Administration & Finance', front_desk: 'Front Desk' };
 export const wholeName = m => m.name === opt('role', m.role) || m.name === ROLE_NAMES[m.role] || /\d$/.test(m.name);
-export const avatar = n => h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(n));
+const PEOPLE = ['#6cc4ff', '#5fdccb', '#a99cff', '#86e0a0', '#ffb08f', '#8fa8ff', '#f0a6d8'];
+export const avatar = n => { const e = h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(n)); e.style.setProperty('--p', PEOPLE[[...String(n || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PEOPLE.length]); return e; };
 export const patientState = p => h('span', { class: 'chips tight' }, chip(opt('patstate', p.state), 'solid'), p.paused ? chip(t('Paused', 'En pausa'), 'warn') : null);
 const TONE = { active: 'optimal', paused: 'important', to_confirm: 'improve', confirmed: 'optimal', change_requested: 'important', done: 'optimal', paid: 'optimal', overdue: 'priority', due: 'improve', received: 'improve', reviewed: 'optimal', high: 'priority', mid: 'important', low: 'improve' };
 export const state = (set, v) => dot(opt(set, v) || t('pending', 'pendiente'), TONE[v] || '');

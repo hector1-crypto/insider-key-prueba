@@ -1,4 +1,4 @@
-import { h, s, t, tx, fmtDate, status, STATUS, modal } from '/insider-key-prueba/js/core.js';
+import { h, s, t, tx, fmtDate, status, STATUS, modal, countUp } from '/insider-key-prueba/js/core.js';
 import { recs, diagnoses } from './state.js';
 import { calm, head, card, title, empty, cols, icon, live, chips, spark, num, fileLink, fold, calmly } from './ui.js';
 import { diagnosisName, studyTab, studyState, system } from './words.js';
@@ -88,7 +88,7 @@ function details(all) {
 export default function health(redraw) {
   const d = diagnoses()[0], all = recs('indicator'), n = k => all.filter(x => level(x) === k).length;
   const top = head(d ? [d.key, d.date && fmtDate(d.date)].filter(Boolean).join(' · ') : t('your diagnosis', 'tu diagnóstico'), d ? diagnosisName(d.type) : t('Health', 'Salud'), recs('study').length > 0 && h('button', { type: 'button', class: 'btn2', onclick: studies }, t('Original studies', 'Estudios originales')));
-  const tiles = all.length > 0 && h('div', { class: 'counts' }, ['optimal', 'improve', 'important', 'priority'].filter(k => k !== 'important' || n(k)).map(k => h('button', { type: 'button', class: 'count', 'aria-label': `${n(k)} ${levelName(k)}`, onclick: () => { const of = all.find(x => level(x) === k); if (!of) return; filter = k; tab = of.study || 'labs'; more = false; redraw(); document.querySelector('.details')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); } }, h('span', { class: 'mid num' }, n(k)), h('span', { class: 'st small ' + k }, levelName(k).toLowerCase()))));
+  const tiles = all.length > 0 && h('div', { class: 'counts' }, ['optimal', 'improve', 'important', 'priority'].filter(k => k !== 'important' || n(k)).map(k => h('button', { type: 'button', class: 'count', 'aria-label': `${n(k)} ${levelName(k)}`, onclick: () => { const of = all.find(x => level(x) === k); if (!of) return; filter = k; tab = of.study || 'labs'; more = false; redraw(); document.querySelector('.details')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); } }, countUp(h('span', { class: 'mid num' }, n(k)), n(k)), h('span', { class: 'st small ' + k }, levelName(k).toLowerCase()))));
   const goals = recs('goal'), waiting = n('review');
   const sum = tx(d?.conclusion) && card('', h('p', { class: 'label' }, t('in short', 'en resumen')), h('p', {}, tx(d.conclusion)));
   const aims = goals.length > 0 && fold(t('Your goals', 'Tus metas'), goals.length, h('ul', { class: 'rows' }, goals.map(g => h('li', { class: 'supp' }, h('p', {}, tx(g.text)), h('p', { class: 'muted small' }, [tx(g.target) && t('goal: ', 'meta: ') + tx(g.target), tx(g.remeasure) && t('measured again: ', 'se vuelve a medir: ') + (/^\d{4}-/.test(tx(g.remeasure)) ? fmtDate(tx(g.remeasure)) : tx(g.remeasure))].filter(Boolean).join(' · '))))));

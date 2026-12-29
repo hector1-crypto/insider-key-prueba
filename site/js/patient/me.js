@@ -1,4 +1,4 @@
-import { h, t, tx, fmtDate, money, api, setLang, modal } from '/insider-key-prueba/js/core.js';
+import { h, t, tx, fmtDate, money, api, leave, setLang, modal } from '/insider-key-prueba/js/core.js';
 import { S, recs, sees, now, send, upcoming, dayOf } from './state.js';
 import { head, card, cols, langSwitch, ask, area, urgent, fileLink, link } from './ui.js';
 import { payState, shortDate } from './words.js';
@@ -42,7 +42,7 @@ function settings() {
     h('div', { class: 'actions' }, next && h('button', { type: 'button', class: 'btn2', onclick: () => remind(next) }, t('Remind me of my visit', 'Recordarme mi cita')), !globalThis.IK_PAGES && h('button', { type: 'button', class: 'btn2', onclick: () => ask(t('Change my password', 'Cambiar mi contraseña'), t('At least 10 characters. Your other devices will be signed out.', 'Mínimo 10 caracteres. Se cerrará la sesión en tus otros dispositivos.'), [field('current', t('Current password', 'Contraseña actual'), 'current-password'), field('next', t('New password', 'Contraseña nueva'), 'new-password', 10), again], t('Save', 'Guardar'), f => { if (f.next !== f.again) throw Object.assign(new Error(t('The two passwords are not the same.', 'Las dos contraseñas no son iguales.')), { status: 400 }); return api('POST', '/password', { current: f.current, next: f.next }); }, t('Password changed', 'Contraseña cambiada')) }, t('Change password', 'Cambiar contraseña')),
       h('button', { type: 'button', class: 'btn2', onclick: signOut }, t('Sign out', 'Cerrar sesión'))));
 }
-export async function signOut() { await api('POST', '/logout').catch(() => {}); location.replace('/insider-key-prueba/'); }
+export const signOut = () => leave();
 
 export default function me() {
   const p = S.my.patient, said = recs('message').length, docs = recs('study').filter(x => x.file_id).length, pays = recs('payment').length, wins = recs('reward').length, open = (name, fn) => () => { const d = modal(name, fn()); const c = d.querySelector('.chat'); if (c) c.scrollTop = c.scrollHeight; };

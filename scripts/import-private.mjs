@@ -9,6 +9,8 @@ import { openDb, transaction, createUser, createPatient, addRecord, audit } from
 const dir = new URL('../private/', import.meta.url), path = f => decodeURIComponent(new URL(f, dir).pathname);
 const DB = path('insider.db'), source = JSON.parse(readFileSync(path('patients.json'), 'utf8'));
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+/* Every record is tried in an empty database first, so a wrong field never leaves the accounts half moved. */
+{ const trial = openDb(':memory:'), wrong = []; for (const p of source.patients) { const { id } = createPatient(trial, { name: p.name, state: p.state }); for (const r of p.records) try { addRecord(trial, { patient_id: id, kind: r.kind, data: r.data, status: r.status, count: false }); } catch (e) { wrong.push(`${p.key} ${r.kind}: ${e.message} ${JSON.stringify(r.data).slice(0, 160)}`); } } trial.close?.(); if (wrong.length) { console.error(wrong.join('\n')); process.exit(1); } }
 const known = {};
 for (const f of ['accounts-team.csv', 'accounts-patients.csv']) if (existsSync(path(f))) for (const line of readFileSync(path(f), 'utf8').split('\n').slice(1)) { const c = [...line.matchAll(/"((?:[^"]|"")*)"/g)].map(m => m[1]); if (c[2]) known[c[1]] = c[2]; }
 if (existsSync(DB)) {

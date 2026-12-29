@@ -1,7 +1,7 @@
 /* Shell of the staff platform: session, menu, router, language and the first password. */
 import { hello } from '/insider-key-prueba/js/welcome.js';
-import { h, s, $, t, api, getLang, setLang } from '../core.js';
-import { app, can, has, run, avatar, errText, empty, wholeName } from './ui.js';
+import { h, s, $, t, api, leave, getLang, setLang } from '../core.js';
+import { app, can, has, avatar, errText, empty, wholeName } from './ui.js';
 import { opt } from './schema.js';
 import { pending, mayLeave, closeForms } from './forms.js';
 import { patientsPage, patientPage } from './patient.js';
@@ -31,7 +31,8 @@ function langSwitch() {
   const flip = l => async () => { if (l === getLang()) return; setLang(l); shell(); route(); api('PATCH', '/me', { lang: l }).catch(() => {}); };
   return h('div', { class: 'langs', role: 'group', 'aria-label': t('Language', 'Idioma') }, [['en', 'English'], ['es', 'Español']].map(([k, l]) => h('button', { type: 'button', lang: k, 'aria-pressed': String(getLang() === k), onclick: flip(k) }, l)));
 }
-const logout = b => run(b, async () => { await api('POST', '/logout'); location.replace('/insider-key-prueba/'); });
+const EXIT = 'M14 5H6v14h8M10 12h10M17 8.500l3.500 3.500-3.500 3.500';
+const logout = b => { b.disabled = true; b.textContent = t('Signing out', 'Cerrando sesión'); leave(); };
 
 function shell() {
   const m = app.me, menu = m.menu.filter(k => MENU[k]), brief = menu.length > 6, first = brief ? DAILY.filter(k => menu.includes(k)) : menu, rest = menu.filter(k => !first.includes(k)), low = (brief ? TABS : menu.slice(0, 4)).filter(k => menu.includes(k));
@@ -43,7 +44,7 @@ function shell() {
   $('#app').replaceChildren(h('a', { class: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, t('Go to content', 'Ir al contenido')), h('div', { class: 'veil', onclick: close }),
     h('aside', { id: 'side', onkeydown: e => { if (e.key === 'Escape') { close(); burger.focus(); } } }, h('div', { class: 'brand' }, h('img', { src: '/insider-key-prueba/img/symbol.png', alt: '', width: 503, height: 365 }), h('img', { class: 'word', src: '/insider-key-prueba/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 })),
       h('nav', { 'aria-label': t('Sections', 'Secciones') }, h('i', { class: 'glide', 'aria-hidden': 'true' }), first.map(entry), others),
-      h('details', { class: 'me' }, h('summary', {}, avatar(m.name), h('span', { class: 'grow' }, h('strong', { class: 'block' }, m.name), m.name === opt('role', m.role) ? null : h('span', { class: 'muted block' }, opt('role', m.role)))), langSwitch(), h('button', { type: 'button', class: 'btn2 sm', onclick: e => logout(e.currentTarget) }, t('Sign out', 'Cerrar sesión')))), main,
+      h('div', { class: 'me' }, h('div', { class: 'row' }, avatar(m.name), h('span', { class: 'grow' }, h('strong', { class: 'block' }, m.name), m.name === opt('role', m.role) ? null : h('span', { class: 'muted block' }, opt('role', m.role)))), langSwitch(), h('button', { type: 'button', class: 'btn2 sm out', onclick: e => logout(e.currentTarget) }, icon(EXIT), h('span', {}, t('Sign out', 'Cerrar sesión'))))), main,
     h('nav', { class: 'tabs', 'aria-label': t('Quick sections', 'Secciones rápidas') }, low.map(k => h('a', { href: '#/' + k, 'data-k': k, onclick: close }, icon(MENU[k][2]), h('span', {}, t(...MENU[k][0])), badge(k))), burger));
   document.body.classList.remove('menu-open'); if (has('alerts')) alertCount();
 }
@@ -60,7 +61,7 @@ function mark(k) {
 }
 async function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } }), menu = app.me.menu, [name = '', id, tab] = parts, key = name || menu[0];
-  last = location.hash; closeForms();
+  last = location.hash; closeForms(); document.body.dataset.tone = key;
   const box = h('div', { class: 'page rise' }); main.replaceChildren(box); scrollTo(0, 0); mark(key);
   if (!menu.length) return noMenu(box);
   /* Administration has no patient list but opens a file from an alert or a report. */

@@ -1,5 +1,6 @@
 /* What the server allows this patient to see, plus dates. Pages only read from here. */
 import { api, t, tx, toast, wave } from '/js/core.js';
+import { dueOn, counted } from '/js/routine.js';
 
 export const S = { me: null, my: null, page: 'today', render: null, go: null };
 /* A record keeps its own fields first: an indicator has a clinical `status` of its own. */
@@ -17,21 +18,15 @@ export const dow = d => (day(d).getUTCDay() + 6) % 7; // Monday = 0
 export const dayOf = at => (at ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date(at)) : '');
 export const byDate = (a, b) => ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || ''));
 
-const DAYS = [['mon', 'lun'], ['tue', 'mar'], ['wed', 'mie'], ['thu', 'jue'], ['fri', 'vie'], ['sat', 'sab'], ['sun', 'dom']];
-/* days[] empty = every day. Accepts names in either language or 0-7 with Sunday as 0 or 7. */
-export function onDay(days, d) {
-  if (!days?.length) return true;
-  return days.some(x => (typeof x === 'number' ? (x + 6) % 7 === dow(d) : DAYS[dow(d)].includes(String(x).toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').slice(0, 3))));
-}
-
 export const plan = () => {
   const rank = ['active', 'closing', 'paused', 'proposed', 'finished'], all = recs('plan').filter(p => p.state !== 'cancelled');
   return all.sort((a, b) => (rank.indexOf(a.state) + 9) % 9 - (rank.indexOf(b.state) + 9) % 9 || (b.start || '').localeCompare(a.start || ''))[0] || null;
 };
+export const dueToday = x => dueOn(x, plan(), now());
 export const treatments = () => { const p = plan(); return recs('treatment').filter(x => !p || !x.plan || x.plan === p.key); };
 export function progress() {
   const list = treatments(), total = list.reduce((n, x) => n + (+x.sessions || 0), 0), done = list.reduce((n, x) => n + Math.min(+x.done || 0, +x.sessions || 0), 0);
-  if (total) return { done, total, value: done / total };
+  if (total && counted(list)) return { done, total, value: done / total };
   /* Without a list of sessions, the clinic's own figure is used when it is a number. */
   const said = plan()?.progress_reported, share = typeof said === 'number' ? said : /^\s*\d+([.,]\d+)?\s*%?\s*$/.test(said || '') ? parseFloat(said.replace(',', '.')) : null;
   return share === null || share > 100 ? null : { value: share > 1 || /%/.test(said) ? share / 100 : share };

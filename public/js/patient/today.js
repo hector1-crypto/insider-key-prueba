@@ -1,5 +1,5 @@
 import { h, t, tx, bar, toast, wave } from '/js/core.js';
-import { S, recs, now, sees, plan, progress, upcoming, onDay, marked, mark, itemOf, between, why } from './state.js';
+import { S, recs, now, sees, plan, progress, upcoming, dueToday, treatments, marked, mark, itemOf, between, why } from './state.js';
 import { card, cols, gauge, icon, link } from './ui.js';
 import { write } from './me.js';
 import { longDate, moment, MOMENTS, visitState } from './words.js';
@@ -12,7 +12,7 @@ const STEPS = [['Your diagnosis', 'Tu diagnóstico', 'in_diagnosis'], ['Your stu
 function path() {
   const at = Math.max(0, STEPS.findIndex(x => x[2].split(' ').includes(S.my.patient.state))), last = at === 3;
   return card('path', h('p', { class: 'label num' }, t(`step ${at + 1} of 4`, `paso ${at + 1} de 4`)), h('p', { class: 'mid' }, t(...STEPS[at])),
-    h('p', { class: 'muted' }, last ? t('Your team is preparing the treatments of your plan. You will see them here as soon as they are ready.', 'Tu equipo está preparando los tratamientos de tu plan. Los verás aquí en cuanto estén listos.') : t('Your team is working on this. The next step opens here on its own.', 'Tu equipo está trabajando en esto. El siguiente paso se abre aquí solo.')),
+    h('p', { class: 'muted' }, last ? treatments().length || recs('supplement').length ? t('Your plan is ready to read. Your team will confirm your dates and progress.', 'Tu plan ya está listo para leer. Tu equipo confirmará tus fechas y tu avance.') : t('Your team is preparing the treatments of your plan. You will see them here as soon as they are ready.', 'Tu equipo está preparando los tratamientos de tu plan. Los verás aquí en cuanto estén listos.') : t('Your team is working on this. The next step opens here on its own.', 'Tu equipo está trabajando en esto. El siguiente paso se abre aquí solo.')),
     h('ol', {}, STEPS.map((x, i) => h('li', { class: i < at ? 'past' : i === at ? 'at' : null, 'aria-current': i === at ? 'step' : null }, bar(i <= at ? 1 : 0), h('span', { class: 'small' }, t(...x))))));
 }
 
@@ -24,7 +24,7 @@ export function nextVisit() {
 }
 
 function routine() {
-  const items = recs('supplement').filter(x => (!x.start || x.start <= now()) && (!x.end || x.end >= now()) && onDay(x.days, now())).sort((a, b) => MOMENTS.indexOf(a.time) - MOMENTS.indexOf(b.time));
+  const items = recs('supplement').filter(dueToday).sort((a, b) => MOMENTS.indexOf(a.time) - MOMENTS.indexOf(b.time));
   if (!items.length) return null;
   const done = new Set(items.filter(x => marked(itemOf(x))).map(x => x.id)), count = h('span', { class: 'label num', 'aria-live': 'polite' }), say = () => { count.textContent = t(`${done.size} of ${items.length} done`, `${done.size} de ${items.length} listos`); };
   say();
@@ -46,6 +46,6 @@ export default function today() {
   if (go?.total && sees('plan')) facts.push(t(`${go.done} of ${go.total} sessions`, `${go.done} de ${go.total} sesiones`));
   if (p?.start && p.end && sees('plan')) { const all = between(p.start, p.end) + 1, n = between(p.start, now()) + 1; facts.push(n < 1 ? t(`${1 - n} days to start`, `faltan ${1 - n} días para empezar`) : t(`day ${Math.min(n, all)} of ${all}`, `día ${Math.min(n, all)} de ${all}`)); }
   const main = go && sees('plan') ? gauge('today', go.value, { label: t('of your Longevity Journey', 'de tu Longevity Journey'), sub: facts.join(' · ') || t('one step at a time', 'un paso a la vez') }) : path();
-  const visit = nextVisit(), more = [!visit && sees('visits') && link(t('No visits scheduled', 'Sin citas agendadas'), t('Your Insider Guide will write to you to choose a day', 'Tu Insider Guide te escribe para elegir el día'), () => S.go('visits'), 'tvisits'), link(t('Ask my team', 'Preguntar a mi equipo'), t('They read and answer here', 'Leen y responden aquí'), () => write(t('Ask my team', 'Preguntar a mi equipo')), 'task')];
+  const visit = nextVisit(), home = recs('supplement').length, more = [sees('plan') && (home > 0 || treatments().length > 0) && link(t('See my plan', 'Ver mi plan'), home ? t('Treatments, supplements and habits', 'Tratamientos, suplementos y hábitos') : t('Treatments and phases', 'Tratamientos y fases'), () => S.go('plan'), 'tplan'), !visit && sees('visits') && link(t('No visits scheduled', 'Sin citas agendadas'), t('Your Insider Guide will write to you to choose a day', 'Tu Insider Guide te escribe para elegir el día'), () => S.go('visits'), 'tvisits'), link(t('Ask my team', 'Preguntar a mi equipo'), t('They read and answer here', 'Leen y responden aquí'), () => write(t('Ask my team', 'Preguntar a mi equipo')), 'task')];
   return [top, cols([main], [visit, sees('routine') && routine(), card('', h('ul', { class: 'rows' }, more))])];
 }
