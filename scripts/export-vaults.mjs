@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { gzipSync } from 'node:zlib';
 import { createApp } from '../server/index.mjs';
 import { CAN, FULL_FILE, can, may, patientScope, reaches, sees, visibleData } from '../server/permissions.mjs';
 
@@ -72,8 +73,8 @@ for (const u of all.users.filter(x => x.active)) {
   if (tables.users.slice(1).some(x => x.password !== NONE)) problems.push(u.role + ': another password inside');
   /* user + password -> one secret -> the key and the file name. Must match demo/boot.js. */
   const secret = pbkdf2Sync(pass.normalize('NFKC'), 'insider-key|' + u.user, 1000000, 32, 'sha256'), part = (name, n) => Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), name, n)), id = part('file', 16).toString('hex'), iv = randomBytes(12);
-  const json = Buffer.from(JSON.stringify(tables)), padded = Buffer.alloc(Math.ceil((json.length + 1) / BLOCK) * BLOCK, 32); json.copy(padded); /* spaces at the end, so the size does not tell who has more history */
-  const c = createCipheriv('aes-256-gcm', part('key', 32), iv), body = Buffer.concat([Buffer.from('IKV1'), iv, c.update(padded), c.final(), c.getAuthTag()]);
+  const zip = gzipSync(JSON.stringify(tables), { level: 9 }), padded = Buffer.alloc(Math.ceil((zip.length + 4) / BLOCK) * BLOCK); padded.writeUInt32BE(zip.length); zip.copy(padded, 4); /* its length, the compressed data and zeros up to a full block, so the size hardly tells who has more history */
+  const c = createCipheriv('aes-256-gcm', part('key', 32), iv), body = Buffer.concat([Buffer.from('IKV2'), iv, c.update(padded), c.final(), c.getAuthTag()]);
   if (ids.has(id)) throw new Error('Two packages with the same name.'); ids.add(id); made.push([id, body, u.role, tables]);
 }
 if (problems.length) { console.error([...new Set(problems)].join('\n')); process.exit(1); }

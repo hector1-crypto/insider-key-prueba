@@ -14,7 +14,7 @@ const change = async work => { const db = await opening; return new Promise((ok,
 /* One request at a time among all the tabs, so two tabs never overwrite each other. */
 const alone = work => (navigator.locks ? navigator.locks.request('insider-key', work) : work());
 
-/* ---- "IKV1" + iv(12) + AES-GCM. Same steps as scripts/export-vaults.mjs. ---- */
+/* ---- "IKV2" + iv(12) + AES-GCM of: length(4) + gzip + zeros. Same steps as scripts/export-vaults.mjs. ---- */
 const HEX = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join(''), bytesOf = hex => new Uint8Array(hex.match(/../g).map(x => parseInt(x, 16)));
 const aes = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 async function secretOf(user, password) {
@@ -24,6 +24,8 @@ async function secretOf(user, password) {
 }
 const seal = async (key, bytes) => { const iv = crypto.getRandomValues(new Uint8Array(12)); return { iv, body: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes) }; };
 const unseal = (key, { iv, body }) => crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, body);
+
+const unzip = async b => { const v = new Uint8Array(b); return new Uint8Array(await new Response(new Blob([v.subarray(4, 4 + new DataView(v.buffer, v.byteOffset).getUint32(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 
 /* ---- answers that do not reach the server code ---- */
 const say = (status, error, en, es) => new Response(JSON.stringify({ error, message: { en, es } }), { status, headers: { 'Content-Type': 'application/json' } });
@@ -46,9 +48,9 @@ async function use(id, key) {
 async function enter({ user = '', password = '' }) {
   const { id, raw } = await secretOf(String(user).trim().toLowerCase(), String(password).trim()), r = await real(new URL(`vault/${id}.bin`, BASE), { cache: 'no-cache' });
   if (r.status === 404) return null; if (!r.ok) throw new Error('vault ' + r.status);
-  const all = new Uint8Array(await r.arrayBuffer()), key = await aes(bytesOf(raw)), base = HEX(all.subarray(4, 16));
+  const all = new Uint8Array(await r.arrayBuffer()), key = await aes(bytesOf(raw)), base = 'z' + HEX(all.subarray(4, 16));
   if (await get('base:' + id) !== base) { /* first time here, or the clinic published a new package: what was here is set aside, never erased */
-    const plain = await unseal(key, { iv: all.subarray(4, 16), body: all.subarray(16) }), old = await get('data:' + id), was = await get('base:' + id), rev = (await get('rev:' + id) || 0) + 1, data = await seal(key, plain);
+    const plain = await unzip(await unseal(key, { iv: all.subarray(4, 16), body: all.subarray(16) })), old = await get('data:' + id), was = await get('base:' + id), rev = (await get('rev:' + id) || 0) + 1, data = await seal(key, plain);
     await change(s => { if (old) s.put(old, `old:${id}:${was}`); s.put(data, 'data:' + id); s.put(base, 'base:' + id); s.put(rev, 'rev:' + id); });
   }
   return { id, raw, key };

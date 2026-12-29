@@ -5,7 +5,7 @@ import { S, load, why } from './state.js';
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PATHS = { right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', check: 'M5 12.500l4.500 4.500L19 7.500', watch: 'M8 7h8a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V9a2 2 0 012-2zM9 7l.6-4h4.800L15 7M9 17l.6 4h4.800l.6-4M12 10v2.500l1.500 1', today: 'M12 4v2M12 18v2M4 12h2M18 12h2M6.300 6.300l1.400 1.400M16.300 16.300l1.400 1.400M17.700 6.300l-1.400 1.400M7.700 16.300l-1.400 1.400M12 8.500a3.500 3.500 0 100 7 3.500 3.500 0 000-7', plan: 'M5 19c5 0 3-7 7-7s2-7 7-7M5 19h.01M19 5h.01', health: 'M4 12h3.500l2-5 4 10 2.200-5H20', nutrition: 'M12 20c5-2 7-5.500 7-9.500C19 8 17 6 15 6c-1.300 0-2.300.600-3 1.500C11.300 6.600 10.300 6 9 6c-2 0-4 2-4 4.500C5 14.500 7 18 12 20zM12 7.500C12 5.500 13 4 15 3.500', visits: 'M5 6.500h14V19H5zM5 10.500h14M9 4v4M15 4v4', flake: 'M12 4v16M5 8l14 8M19 8L5 16', spark: 'M12 4v5M12 15v5M4 12h5M15 12h5' };
 export const icon = k => s('svg', { viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true' }, s('path', { d: PATHS[k] }));
-export const num = v => (typeof v === 'number' ? v.toLocaleString(getLang() === 'es' ? 'es-MX' : 'en-US', { maximumFractionDigits: 2 }) : tx(v));
+export const num = v => (typeof v === 'number' ? v.toLocaleString(getLang() === 'es' ? 'es-MX' : 'en-US', { maximumFractionDigits: 4 }) : tx(v));
 
 export const head = (label, title, extra) => h('header', { class: 'head' }, h('div', { class: 'head-t' }, label && h('p', { class: 'label' }, label), h('h1', { tabindex: '-1' }, title)), extra);
 export const card = (cls, ...kids) => h('section', { class: 'card ' + (cls || '') }, kids);

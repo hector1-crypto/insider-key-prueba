@@ -26,7 +26,7 @@ for (const f of readdirSync(join(root, 'server')).filter(f => f.endsWith('.mjs')
 for (const f of ['sqlite.mjs', 'node.mjs', 'boot.js', 'demo.css']) cpSync(join(root, 'demo', f), join(out, 'demo', f));
 
 if (vaults) for (const f of readdirSync(join(root, 'private/vault'))) {
-  const b = readFileSync(join(root, 'private/vault', f)); if (!/^[0-9a-f]{32}\.bin$/.test(f) || b.subarray(0, 4).toString() !== 'IKV1' || (b.length - 32) % 65536) throw new Error('Not an encrypted package: ' + f);
+  const b = readFileSync(join(root, 'private/vault', f)); if (!/^[0-9a-f]{32}\.bin$/.test(f) || b.subarray(0, 4).toString() !== 'IKV2' || (b.length - 32) % 65536) throw new Error('Not an encrypted package: ' + f);
   mkdirSync(join(out, 'vault'), { recursive: true }); writeFileSync(join(out, 'vault', f), b);
 }
 writeFileSync(join(out, '.nojekyll'), '');

@@ -1,14 +1,16 @@
 import { h, s, t, tx, fmtDate, status, STATUS, modal, countUp } from '/js/core.js';
-import { recs, diagnoses } from './state.js';
+import { recs, diagnoses, list } from './state.js';
 import { calm, head, card, title, empty, cols, icon, live, chips, spark, num, fileLink, fold, calmly } from './ui.js';
-import { diagnosisName, studyTab, studyState, system } from './words.js';
+import { diagnosisName, studyTab, studyState, system, said } from './words.js';
 import { fact } from './plan.js';
 
+const SYSTEMS = ['hormonal', 'thyroid', 'metabolic', 'lipids', 'inflammation', 'nutrients', 'liver', 'blood', 'body', 'skin', 'age', 'other'], opened = new Set();
 let filter = 'all', tab = null, at = 0, more = false;
 const ORDER = ['priority', 'important', 'improve', 'optimal', 'review'], TABS = ['labs', 'gut', 'body', 'skin', 'epigenetic', 'age'];
 const STUDY = { labs: 'labs', gut: 'gut', inbody: 'body', skin: 'skin', epigenetic: 'epigenetic', epigenetic_report: 'epigenetic', biological_age: 'age' };
 const level = x => (STATUS[x.status] ? x.status : 'review');
 const levelName = k => (k === 'review' ? t('Pending review', 'Por revisar') : t(...STATUS[k]));
+const shown = v => (typeof v === 'number' ? num(v) : said(v));
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 
 /* Earlier values plus the current one, oldest first. */
@@ -40,10 +42,10 @@ function curve(x) {
 }
 export function openIndicator(x) {
   const study = recs('study').find(y => y.file_id && STUDY[y.type] === x.study), goal = goalText(x);
-  modal(tx(x.name), h('div', { class: 'between' }, h('p', { class: 'big num' }, x.value === null || x.value === undefined || x.value === '' ? '–' : num(x.value), x.unit && h('span', { class: 'unit' }, tx(x.unit))), status(x.status)),
-    h('p', { class: 'muted' }, [goal ? t('optimal ', 'óptimo ') + goal : t('optimal range pending', 'rango óptimo pendiente'), tx(x.lab_range) && t('laboratory ', 'laboratorio ') + tx(x.lab_range), x.date && fmtDate(x.date)].filter(Boolean).join(' · ')), scale(x),
-    fact(t('what it is', 'qué es'), x.explain, t('Your team is preparing this explanation.', 'Tu equipo está preparando esta explicación.')), h('div', {}, h('p', { class: 'label' }, t('evolution', 'evolución')), curve(x)),
-    fact(t('what your plan does', 'qué hace tu plan'), x.plan_link, t('Your doctor will add how your plan helps with this.', 'Tu doctor agregará cómo te ayuda tu plan con esto.')), study && fileLink(study, t('See original study', 'Ver estudio original')));
+  modal(tx(x.name), h('div', { class: 'between' }, h('p', { class: 'big num' }, x.value === null || x.value === undefined || x.value === '' ? '–' : shown(x.value), x.unit && h('span', { class: 'unit' }, said(x.unit))), STATUS[x.status] && status(x.status)),
+    h('p', { class: 'muted' }, [goal && t('optimal ', 'óptimo ') + goal, said(x.lab_range) && t('range in your study ', 'rango en tu estudio ') + said(x.lab_range), x.date && fmtDate(x.date)].filter(Boolean).join(' · ')), scale(x),
+    tx(x.explain) ? fact(t('what it is', 'qué es'), x.explain) : h('p', {}, t('Your doctor will explain what this result means for you.', 'Tu doctor te explicará qué significa este resultado para ti.')), h('div', {}, h('p', { class: 'label' }, t('evolution', 'evolución')), curve(x)),
+    list(x.plan_link).length > 0 && fact(t('what your plan does', 'qué hace tu plan'), x.plan_link), study && fileLink(study, t('See original study', 'Ver estudio original')));
 }
 
 function studies() {
@@ -63,36 +65,36 @@ function evolution(all) {
   if (!has) return null;
   if (!l.length) return card('', title(t('your evolution', 'tu evolución')), h('p', { class: 'muted' }, t('Your team is preparing the comparison with your previous diagnosis.', 'Tu equipo está preparando la comparación con tu diagnóstico anterior.')));
   const count = k => l.filter(x => x[1].k === k).length, rank = ['away', 'closer', 'changed', 'same'];
-  return card('', title(t('your evolution', 'tu evolución'), diagnoses().length > 1 ? t('vs previous diagnosis', 'vs diagnóstico anterior') : t('vs previous measurement', 'vs medición anterior')), h('dl', { class: 'four' }, ['closer', 'same', 'away', 'changed'].filter(k => k !== 'changed' || count(k)).map(k => h('div', {}, h('dt', { class: 'label' }, t(...MOVE[k])), h('dd', { class: 'mid num' }, count(k))))),
-    h('ul', { class: 'rows' }, l.sort((a, b) => rank.indexOf(a[1].k) - rank.indexOf(b[1].k)).slice(0, 5).map(([x, m]) => h('li', {}, h('button', { type: 'button', class: 'line', onclick: () => openIndicator(x) }, h('span', { class: 'grow' }, tx(x.name), h('span', { class: 'muted small block' }, t(...MOVE[m.k]))), h('span', { class: 'num' }, `${num(m.a)} → ${num(m.b)}`, x.unit && h('span', { class: 'muted small' }, ' ' + tx(x.unit))))))));
+  return card('', title(t('your evolution', 'tu evolución'), diagnoses().length > 1 ? t('vs previous diagnosis', 'vs diagnóstico anterior') : t('vs previous measurement', 'vs medición anterior')), h('dl', { class: 'four' }, ['closer', 'same', 'away', 'changed'].filter(count).map(k => h('div', {}, h('dt', { class: 'label' }, t(...MOVE[k])), h('dd', { class: 'mid num' }, count(k))))),
+    h('ul', { class: 'rows' }, l.sort((a, b) => rank.indexOf(a[1].k) - rank.indexOf(b[1].k)).slice(0, 5).map(([x, m]) => h('li', {}, h('button', { type: 'button', class: 'line', onclick: () => openIndicator(x) }, h('span', { class: 'grow' }, tx(x.name), h('span', { class: 'muted small block' }, t(...MOVE[m.k]))), h('span', { class: 'num' }, `${num(m.a)} → ${num(m.b)}`, x.unit && h('span', { class: 'muted small' }, ' ' + said(x.unit))))))));
 }
 
 const row = x => h('li', {}, h('button', { type: 'button', class: 'ind', onclick: () => openIndicator(x) },
-  h('span', { class: 'grow' }, h('span', { class: 'block' }, tx(x.name)), h('span', { class: 'st small muted ' + level(x) }, levelName(level(x)).toLowerCase() + (x.system ? ' · ' + system(x.system) : ''))),
-  h('span', { class: 'val num' }, h('span', { class: 'block' }, x.value === undefined || x.value === null || x.value === '' ? '–' : num(x.value), x.unit && h('span', { class: 'small muted' }, ' ' + tx(x.unit))), h('span', { class: 'small muted block' }, goalText(x) ? t('optimal ', 'óptimo ') + goalText(x) : t('range pending', 'rango pendiente'))), h('span', { class: 'tiny' }, spark(points(x).map(p => p.value)))));
+  h('span', { class: 'grow' }, h('span', { class: 'block' }, tx(x.name)), h('span', { class: (STATUS[x.status] ? 'st ' + level(x) : 'block') + ' small muted' }, STATUS[x.status] ? levelName(level(x)).toLowerCase() : x.date ? fmtDate(x.date) : t('no date', 'sin fecha'))),
+  h('span', { class: 'val num' }, h('span', { class: 'block' }, x.value === undefined || x.value === null || x.value === '' ? '–' : shown(x.value), x.unit && h('span', { class: 'small muted' }, ' ' + said(x.unit))), h('span', { class: 'small muted block' }, goalText(x) ? t('optimal ', 'óptimo ') + goalText(x) : said(x.lab_range) ? t('range ', 'rango ') + said(x.lab_range) : '')), h('span', { class: 'tiny' }, spark(points(x).map(p => p.value)))));
 
 function details(all) {
   const files = recs('study').filter(x => STUDY[x.type]), tabs = TABS.filter(k => all.some(x => (x.study || 'labs') === k) || files.some(x => STUDY[x.type] === k));
   if (!tabs.length) return null;
   if (!tabs.includes(tab)) tab = tabs[0];
   return live('card stack', up => {
-    const mine = all.filter(x => (x.study || 'labs') === tab), kinds = ORDER.filter(k => mine.some(x => level(x) === k)), use = filter === 'all' || kinds.includes(filter) ? filter : 'all', shown = mine.filter(x => use === 'all' || level(x) === use).sort((a, b) => ORDER.indexOf(level(a)) - ORDER.indexOf(level(b))), cut = more ? shown : shown.slice(0, 10), doc = files.filter(x => STUDY[x.type] === tab);
+    const mine = all.filter(x => (x.study || 'labs') === tab), kinds = ORDER.filter(k => mine.some(x => level(x) === k)), use = filter === 'all' || kinds.includes(filter) ? filter : 'all', picked = mine.filter(x => use === 'all' || level(x) === use).sort((a, b) => ORDER.indexOf(level(a)) - ORDER.indexOf(level(b))), groups = picked.length > 14 && use === 'all' ? SYSTEMS.map(k => [k, picked.filter(x => (SYSTEMS.includes(x.system) ? x.system : 'other') === k)]).filter(g => g[1].length) : [], split = groups.length > 1, cut = more || picked.length <= 14 ? picked : picked.slice(0, 10), doc = files.filter(x => STUDY[x.type] === tab);
     return [title(t('your indicators', 'tus indicadores'), mine.length || null), chips(tabs.map(k => [k, studyTab(k)]), tab, k => { tab = k; more = false; up(); }, t('Studies', 'Estudios')),
-      kinds.length > 1 && chips([['all', t('all', 'todos')], ...kinds.map(k => [k, `${levelName(k).toLowerCase()} ${mine.filter(x => level(x) === k).length}`])], use, k => { filter = k; more = false; up(); }, t('Status', 'Estado')),
-      mine.length ? h('ul', { class: 'rows' }, cut.map(row)) : empty(t('Your team is preparing these results', 'Tu equipo está preparando estos resultados'), doc.length ? [tx(doc[0].name), doc[0].state && studyState(doc[0].state)].filter(Boolean).join(' · ') : ''),
+      kinds.length > 1 && chips([['all', t('all', 'todos')], ...kinds.map(k => [k, `${(k === 'review' ? t('no mark', 'sin marcar') : levelName(k)).toLowerCase()} ${mine.filter(x => level(x) === k).length}`])], use, k => { filter = k; more = false; up(); }, t('Status', 'Estado')),
+      split ? h('div', { class: 'groups' }, groups.map(([k, l]) => { const f = fold(h('span', { class: 'cap' }, system(k)), l.length, h('ul', { class: 'rows' }, l.map(row))); f.classList.remove('card'); f.open = opened.has(tab + k); f.addEventListener('toggle', () => (f.open ? opened.add(tab + k) : opened.delete(tab + k))); return f; })) : mine.length ? h('ul', { class: 'rows' }, cut.map(row)) : empty(t('Your team is preparing these results', 'Tu equipo está preparando estos resultados'), doc.length ? [tx(doc[0].name), doc[0].state && studyState(doc[0].state)].filter(Boolean).join(' · ') : ''),
       !mine.length && fileLink(doc.find(x => x.file_id), t('See original study', 'Ver estudio original')),
-      shown.length > 10 && h('button', { type: 'button', class: 'btn2', 'data-k': 'more', onclick: () => { more = !more; up(); } }, more ? t('Show less', 'Ver menos') : t(`Show all ${shown.length}`, `Ver los ${shown.length}`))];
+      !split && picked.length > 14 && h('button', { type: 'button', class: 'btn2', 'data-k': 'more', onclick: () => { more = !more; up(); } }, more ? t('Show less', 'Ver menos') : t(`Show all ${picked.length}`, `Ver los ${picked.length}`))];
   });
 }
 
 export default function health(redraw) {
   const d = diagnoses()[0], all = recs('indicator'), n = k => all.filter(x => level(x) === k).length;
   const top = head(d ? [d.key, d.date && fmtDate(d.date)].filter(Boolean).join(' · ') : t('your diagnosis', 'tu diagnóstico'), d ? diagnosisName(d.type) : t('Health', 'Salud'), recs('study').length > 0 && h('button', { type: 'button', class: 'btn2', onclick: studies }, t('Original studies', 'Estudios originales')));
-  const tiles = all.length > 0 && h('div', { class: 'counts' }, ['optimal', 'improve', 'important', 'priority'].filter(k => k !== 'important' || n(k)).map(k => h('button', { type: 'button', class: 'count', 'aria-label': `${n(k)} ${levelName(k)}`, onclick: () => { const of = all.find(x => level(x) === k); if (!of) return; filter = k; tab = of.study || 'labs'; more = false; redraw(); document.querySelector('.details')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); } }, countUp(h('span', { class: 'mid num' }, n(k)), n(k)), h('span', { class: 'st small ' + k }, levelName(k).toLowerCase()))));
+  const tiles = all.some(x => STATUS[x.status]) && h('div', { class: 'counts' }, ['optimal', 'improve', 'important', 'priority'].filter(n).map(k => h('button', { type: 'button', class: 'count', 'aria-label': `${n(k)} ${levelName(k)}`, onclick: () => { const of = all.find(x => level(x) === k); if (!of) return; filter = k; tab = of.study || 'labs'; more = false; redraw(); document.querySelector('.details')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); } }, countUp(h('span', { class: 'mid num' }, n(k)), n(k)), h('span', { class: 'st small ' + k }, levelName(k).toLowerCase()))));
   const goals = recs('goal'), waiting = n('review');
   const sum = tx(d?.conclusion) && card('', h('p', { class: 'label' }, t('in short', 'en resumen')), h('p', {}, tx(d.conclusion)));
   const aims = goals.length > 0 && fold(t('Your goals', 'Tus metas'), goals.length, h('ul', { class: 'rows' }, goals.map(g => h('li', { class: 'supp' }, h('p', {}, tx(g.text)), h('p', { class: 'muted small' }, [tx(g.target) && t('goal: ', 'meta: ') + tx(g.target), tx(g.remeasure) && t('measured again: ', 'se vuelve a medir: ') + (/^\d{4}-/.test(tx(g.remeasure)) ? fmtDate(tx(g.remeasure)) : tx(g.remeasure))].filter(Boolean).join(' · '))))));
   const list = details(all), found = findings();
   if (!all.length && !found && !sum && !aims) return [top, calmly(t('Your team is preparing your results', 'Tu equipo está preparando tus resultados'), t('Each result will come with its value, its optimal range and what it means, in plain words.', 'Cada resultado vendrá con su valor, su rango óptimo y qué significa, en palabras simples.')), list && cols([h('div', { class: 'details' }, list)])];
-  return [top, cols([tiles, waiting > 0 && h('p', { class: 'muted small' }, waiting === 1 ? t("1 result is waiting for your team's review.", '1 resultado espera la revisión de tu equipo.') : t(`${waiting} results are waiting for your team's review.`, `${waiting} resultados esperan la revisión de tu equipo.`)), sum, found], list && [h('div', { class: 'details' }, list)], [evolution(all), aims])];
+  return [top, cols([tiles, waiting > 0 && h('p', { class: 'muted small' }, waiting === 1 ? t('1 result as the study gives it. Your doctor will explain it to you.', '1 resultado tal como viene en tu estudio. Tu doctor te lo explicará.') : t(`${waiting} results as your studies give them. Your doctor will explain what they mean for you.`, `${waiting} resultados tal como vienen en tus estudios. Tu doctor te explicará qué significan para ti.`)), sum, found], list && [h('div', { class: 'details' }, list)], [evolution(all), aims])];
 }
