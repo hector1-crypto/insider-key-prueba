@@ -1,0 +1,39 @@
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # A package uploaded from the web (subida.zip) is opened and replaced by its files.
+      - name: Open the package
+        run: |
+          if [ -f subida.zip ]; then
+            unzip -q subida.zip -d "$RUNNER_TEMP/new"
+            git ls-files | grep -v '^\.github/' | xargs -d '\n' rm -f
+            cp -a "$RUNNER_TEMP/new/." .
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -qm "INSIDER KEY" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+            git push -q
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ !github.event.repository.private }}
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: page
+        if: ${{ !github.event.repository.private }}
