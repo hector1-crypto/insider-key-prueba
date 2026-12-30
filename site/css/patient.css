@@ -625,3 +625,6 @@ body .card:not(.card .card,dialog .card)::before{content:"";position:absolute;in
 .light .ink-text{color:var(--ink)}.light .rewards-track{background:var(--track)}.light .rewards-track i{background:var(--ink)}
 body :is(.inline-link,.small-link,.profile-link,.small-pill){min-height:44px;display:inline-flex;align-items:center}
 @media(prefers-reduced-motion:reduce){body:has(#page,#gate)::before,.halo{animation:none}}
+
+.pep-card h3{font-size:16.5px;font-weight:600}.pep-facts{display:flex;gap:12px}.pep-facts>span{flex:1;min-width:0}.pep-num{display:block;font-size:30px;font-weight:300;line-height:1.1}.pep-bar{display:flex;gap:3px}.pep-bar i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.2)}.pep-bar i.on{background:var(--light)}
+.pep-card .label{white-space:nowrap}
