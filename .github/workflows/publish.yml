@@ -11,7 +11,7 @@ concurrency:
   group: publish-insiders-mac
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: insiders-mac
     environment:
       name: github-pages
       url: ${{ steps.page.outputs.page_url }}
