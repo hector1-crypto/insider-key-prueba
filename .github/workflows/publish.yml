@@ -8,10 +8,10 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: publish
+  group: publish-mac
 jobs:
   publish:
-    runs-on: ubuntu-24.04-arm
+    runs-on: macos-latest
     environment:
       name: github-pages
       url: ${{ steps.page.outputs.page_url }}
@@ -22,7 +22,7 @@ jobs:
         run: |
           if [ -f subida.zip ]; then
             unzip -q subida.zip -d "$RUNNER_TEMP/new"
-            git ls-files | grep -v '^\.github/' | xargs -d '\n' rm -f
+            git ls-files | grep -v '^\.github/' | tr '\n' '\0' | xargs -0 rm -f
             cp -a "$RUNNER_TEMP/new/." .
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
