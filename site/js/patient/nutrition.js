@@ -1,5 +1,5 @@
 import { h, t, tx, fmtDate, modal } from '/insider-key-prueba/js/core.js';
-import { S, recs, now, dow, list } from './state.js';
+import { S, recs, now, dow, list, inWeeks } from './state.js';
 import { head, card, empty, live, num, calmly, fold, icon, sectionLabel, weekDaysOf, briefText, glide, counter } from './ui.js';
 import { aimText, aimScale, openIndicator, scale, compactReading } from './health.js';
 import { shortDate, moment } from './words.js';
@@ -82,7 +82,8 @@ function trainingSection(habits, no) {
     const { days, explicit } = weekDaysOf(w);
     return explicit ? days.includes(d) : (!w.days?.length && !/cada\s+\d+\s+d[ií]as/i.test(tx(w.dose) || '') && workouts.length === 1);
   }));
-  if (!byDay.some(x => x.length)) return null;
+  if (!byDay.some(x => x.length)) return !inWeeks() ? null : h('section', { class: 'stack' }, sectionLabel(`${no} · ` + t('your weekly training', 'tu semana de entrenamiento')),
+    card('training-card', h('ul', { class: 'rows' }, workouts.map(x => h('li', { class: 'supp' }, h('p', { class: 'lead' }, tx(x.name)), h('p', { class: 'muted small' }, tx(x.dose)), tx(x.why) && h('p', { class: 'muted small' }, tx(x.why)))))));
 
   return live('stack training-block', up => {
     const shortLabels = t('en', 'es') === 'es' ? dayNamesEs : dayNamesEn;
@@ -165,9 +166,10 @@ export default function nutrition() {
 
   /* 01. HORARIOS DE COMIDA EN TARJETAS HORIZONTALES (solo detalle de la comida seleccionada) */
   const meals = [...(n?.meals || [])].sort((a, b) => tx(a.time).localeCompare(tx(b.time)));
-  const no = counter(), mealNo = meals.length > 0 && no();
+  const no = counter(), mealNo = (meals.length > 0 || inWeeks()) && no();
   let pickedMeal = 0;
-  const mealsSection = meals.length > 0 && live('stack', up => {
+  const mealsSection = !meals.length ? inWeeks() && h('section', { class: 'stack' }, sectionLabel(`${mealNo} · ` + t("today's meals", 'tus comidas de hoy'), t('by your nutritionist', 'por tu nutriólogo')),
+    card('', empty(t('Your meals and times are set with nutrition', 'Tus comidas y horarios se definen con nutrición'), t('Meanwhile, use your food map.', 'Mientras tanto, guíate con tu mapa de alimentos.')))) : live('stack', up => {
     const active = meals[pickedMeal] || meals[0];
     const parts = list(active.text).flatMap(x => x.split(/\n|;\s+/)).map(x => x.trim()).filter(Boolean);
     return [
@@ -182,7 +184,9 @@ export default function nutrition() {
           h('span', { class: 'meal-title' }, tx(m.name))))), 'meals'),
         h('div', { class: 'meal-detail stack fade', 'aria-live': 'polite' },
           h('h3', { class: 'meal-detail-title' }, tx(active.name)),
-          parts.length > 1
+          parts.every(p => /^[^:]{3,90}:\s/.test(p))
+            ? h('ul', { class: 'rows' }, parts.map(p => h('li', { class: 'supp' }, h('p', { class: 'lead' }, p.slice(0, p.indexOf(':'))), h('p', { class: 'muted small' }, p.slice(p.indexOf(':') + 1).trim().replace(/^./, c => c.toUpperCase())))))
+            : parts.length > 1
             ? h('div', { class: 'chips' }, parts.map(p => h('span', { class: 'chip meal-pill' }, p)))
             : h('p', {}, tx(active.text))))
     ];
@@ -267,7 +271,7 @@ export default function nutrition() {
 
   const noteRules = list(n?.notes).flatMap(x => x.split(/\.\s+(?=[A-ZÁÉÍÓÚÑ0-9])/)).map(x => x.trim().replace(/\.$/, '')).filter(Boolean);
   const dailySection = (dailyTiles.length > 0 || noteRules.length > 0) && h('section', { class: 'stack' },
-    sectionLabel(`${no()} · ` + t('every day', 'todos los días')),
+    sectionLabel(`${no()} · ` + (inWeeks() ? t('reminders', 'recordatorios') : t('every day', 'todos los días'))),
     dailyTiles.length > 0 && h('div', { class: 'daily-grid n' + dailyTiles.length }, dailyTiles),
     noteRules.length > 0 && card('rules-card stack',
       h('p', { class: 'label' }, t('guidelines from your team', 'reglas y notas de tu equipo')),

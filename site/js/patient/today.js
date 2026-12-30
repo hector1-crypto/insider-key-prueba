@@ -1,11 +1,12 @@
 import { h, t, tx, bar, toast, wave, modal } from '/insider-key-prueba/js/core.js';
-import { S, recs, now, sees, plan, progress, sessions, upcoming, dueToday, treatments, marked, mark, itemOf, between, dow, why, list, nameOf, send } from './state.js';
+import { S, recs, now, inWeeks, planDay, weeks, sees, plan, progress, sessions, upcoming, treatments, marked, mark, itemOf, between, dow, why, list, nameOf, send } from './state.js';
 import { card, cols, gauge, icon, link, live, chips, weekDaysOf, briefText, ask, area, urgent } from './ui.js';
+import { dueOn } from '/insider-key-prueba/js/routine.js';
 import { openIndicator, compactReading, scale, numericValue, aimText, aimScale } from './health.js';
 import { bodyTiles } from './nutrition.js';
 import { openTreatmentModal } from './plan.js';
 import { write } from './me.js';
-import { longDate, shortDate, moment, visitState, planState, ending, sessionsAre, sessionsNote } from './words.js';
+import { longDate, shortDate, moment, visitState, planStage, ending, sessionsAre, sessionsNote } from './words.js';
 
 const hello = () => {
   const hour = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', hour: 'numeric', hourCycle: 'h23' }).format(new Date());
@@ -148,11 +149,11 @@ function openTaskDetail(entry) {
 }
 
 function collectTodayEntries() {
-  const p = plan(), d = now();
+  const p = plan(), d = planDay();
   const supps = sees('routine') ? recs('supplement') : [];
   const peps = sees('peptides') ? recs('peptide') : [];
-  let dueSupps = supps.filter(dueToday);
-  let duePeps = peps.filter(x => dueToday({ ...x, dose: x.scheme }));
+  let dueSupps = supps.filter(x => dueOn(x, p, d));
+  let duePeps = peps.filter(x => dueOn({ ...x, dose: x.scheme }, p, d));
   if (!dueSupps.length && !duePeps.length && p && !p.start && ['active', 'closing'].includes(p.state)) {
     dueSupps = supps.filter(x => safePlanWideToday(x, p, d));
     duePeps = peps.filter(x => safePlanWideToday({ ...x, dose: x.scheme }, p, d));
@@ -199,9 +200,9 @@ const MAX_VISIBLE = 4;
 function routine() {
   const entries = collectTodayEntries();
   if (!entries.length) return null;
-  const done = new Set(entries.filter(x => marked(x.logKey)).map(x => x.id));
+  const soon = planDay() > now(), done = new Set(soon ? [] : entries.filter(x => marked(x.logKey)).map(x => x.id));
   const count = h('span', { class: 'label num routine-count', 'aria-live': 'polite' });
-  const updateCount = () => { count.textContent = t(`${done.size} of ${entries.length}`, `${done.size} de ${entries.length}`); };
+  const updateCount = () => { count.textContent = soon ? shortDate(planDay()) : t(`${done.size} of ${entries.length}`, `${done.size} de ${entries.length}`); };
   updateCount();
 
   const available = BUCKETS.filter(([k]) => entries.some(e => e.bucket === k));
@@ -211,7 +212,7 @@ function routine() {
   let showAll = false;
 
   return card('routine stack',
-    h('div', { class: 'between' }, h('h2', {}, t("Today's plan", 'Tu plan del día')), count),
+    h('div', { class: 'between' }, h('h2', {}, soon ? t('Your first day', 'Tu primer día') : t("Today's plan", 'Tu plan del día')), count),
     live('stack', up => {
       const tabs = BUCKETS.map(([k, ic, lbl]) => [k, [icon(ic), t(...lbl)]]);
       const listForTab = entries.filter(e => e.bucket === picked);
@@ -248,7 +249,7 @@ function routine() {
             e.sub && h('span', { class: 'muted block task-sub' }, e.sub)),
           icon('right'));
 
-        return h('li', { class: 'task' }, tick, openBtn);
+        return h('li', { class: 'task' }, soon ? h('span', { class: 'tick', 'aria-hidden': 'true' }, h('span', { class: 'round' })) : tick, openBtn);
       };
 
       return [
@@ -260,7 +261,7 @@ function routine() {
           type: 'button', class: 'link small-link', 'data-k': 'routine-more',
           onclick: () => { showAll = !showAll; up(); }
         }, showAll ? t('Show less', 'Ver menos') : t(`See all (${listForTab.length})`, `Ver todas (${listForTab.length})`)),
-        listForTab.length > 0 && h('button', {
+        !soon && listForTab.length > 0 && h('button', {
           type: 'button', class: 'btn2 mark-all', 'data-k': 'mark-all-' + picked,
           onclick: async ev => {
             const btn = ev.currentTarget, target = !allTabDone;
@@ -294,18 +295,19 @@ export default function today() {
         onclick: () => S.go('me')
       }, firstName()))));
 
-  const phIdx = currentPhaseIndex(p), phaseObj = phIdx >= 0 ? p.phases[phIdx] : null, ses = sees('plan') ? sessions() : null;
+  const phIdx = currentPhaseIndex(p), phaseObj = phIdx >= 0 ? p.phases[phIdx] : null, wk = inWeeks() ? weeks(p) : null, ses = sees('plan') && !wk ? sessions() : null, early = wk?.at === 0 ? p.phases?.[0] : null;
   let weekText = '';
   if (p?.start && p.end) {
     const allDays = Math.max(1, between(p.start, p.end) + 1), day = between(p.start, now()) + 1, all = Math.ceil(allDays / 7);
-    weekText = day < 1 ? t(`starts in ${1 - day} days`, `empieza en ${1 - day} días`) : day > allDays ? '' : t(`week ${Math.ceil(day / 7)} of ${all}`, `semana ${Math.ceil(day / 7)} de ${all}`);
+    weekText = day === 0 ? t('starts tomorrow', 'empieza mañana') : day < 1 ? t(`starts in ${1 - day} days`, `empieza en ${1 - day} días`) : day > allDays ? '' : t(`week ${Math.ceil(day / 7)} of ${all}`, `semana ${Math.ceil(day / 7)} de ${all}`);
   }
   const share = ses && ses.done !== null ? Math.round(100 * ses.done / ses.total) : null;
-  const ownName = tx(phaseObj ? phaseObj.name : p?.name).replace(/^(fase|phase)\s+\S+\s*·?\s*/i, '').trim(), subtitle = /^longevity journey$/i.test(ownName) ? '' : ownName;
-  const heading = phaseObj ? t(`Phase ${phIdx + 1}`, `Fase ${phIdx + 1}`) : p ? (p.key || planState(p.state)) : '';
-  const meta = p && [planState(p.state), weekText || ending(p) || (p.end && t('until ', 'hasta el ') + shortDate(p.end))].filter(Boolean).join(' · ');
-  const aim = tx(phaseObj?.focus) || tx(p?.objectives?.[0]);
-  const ring = ses
+  const ownName = tx(phaseObj ? phaseObj.name : p?.name).replace(/^(fase|phase)\s+\S+\s*·?\s*/i, '').trim(), subtitle = wk || /^longevity journey$/i.test(ownName) ? '' : ownName;
+  const heading = early ? t('Phase 1', 'Fase 1') : phaseObj ? t(`Phase ${phIdx + 1}`, `Fase ${phIdx + 1}`) : p ? (p.key || planStage(p)) : '';
+  const meta = p && [planStage(p), weekText || ending(p) || (p.end && t('until ', 'hasta el ') + shortDate(p.end))].filter(Boolean).join(' · ');
+  const aim = tx((phaseObj || early)?.focus) || tx(p?.objectives?.[0]);
+  const ring = wk ? gauge('today', wk.value, { label: t('01 · your progress', '01 · tu avance'), sub: wk.at ? t(`week ${wk.at} of ${wk.total}`, `semana ${wk.at} de ${wk.total}`) : t(`of ${wk.total} weeks`, `de ${wk.total} semanas`) })
+    : ses
     ? gauge('today', share === null ? 0 : share / 100, { big: share === null ? ses.total : ses.done, unit: '', parts: { done: ses.done || 0, total: ses.total }, label: t('01 · your sessions', '01 · tus sesiones'),
         sub: share === null ? sessionsAre(ses.total, p?.state) : t(`of ${ses.total} sessions`, `de ${ses.total} ${ses.total === 1 ? 'sesión' : 'sesiones'}`),
         said: share === null ? `${ses.total} ${sessionsAre(ses.total, p?.state)}` : t(`${ses.done} of ${ses.total} sessions done`, `${ses.done} de ${ses.total} sesiones hechas`) })

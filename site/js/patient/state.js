@@ -22,6 +22,14 @@ export const plan = () => {
   const rank = ['active', 'closing', 'paused', 'proposed', 'finished'], all = recs('plan').filter(p => p.state !== 'cancelled');
   return all.sort((a, b) => (rank.indexOf(a.state) + 9) % 9 - (rank.indexOf(b.state) + 9) % 9 || (b.start || '').localeCompare(a.start || ''))[0] || null;
 };
+/* A plan told in weeks and percentage. Before its first day, the pages show how that first day will be. */
+export const inWeeks = () => plan()?.layout === 'weeks';
+export const planDay = () => { const p = plan(); return p?.layout === 'weeks' && p.start > now() ? p.start : now(); };
+export function weeks(p = plan()) {
+  if (!p?.start || !p.end) return null;
+  const total = Math.max(1, Math.ceil((between(p.start, p.end) + 1) / 7)), at = Math.max(0, Math.min(total, Math.ceil((between(p.start, now()) + 1) / 7)));
+  return { at, total, value: at / total };
+}
 export const dueToday = x => dueOn(x, plan(), now());
 export const treatments = () => { const p = plan(); return recs('treatment').filter(x => !p || !x.plan || x.plan === p.key); };
 /* Sessions of the current plan. `done` stays null until the clinic writes how many are done. */

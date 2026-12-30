@@ -1,7 +1,7 @@
 import { h, t, tx, fmtDate, money, api, leave, setLang, getLang, modal } from '/insider-key-prueba/js/core.js';
 import { S, recs, sees, now, send, upcoming, diagnoses, dayOf } from './state.js';
 import { head, card, empty, icon, langSwitch, ask, area, urgent, fileLink, link, live } from './ui.js';
-import { payState, shortDate, planState, diagnosisName, studyState } from './words.js';
+import { payState, shortDate, planStage, diagnosisName, studyState } from './words.js';
 import { remind } from './visits.js';
 import { fact } from './plan.js';
 
@@ -65,7 +65,7 @@ function journeysModal() {
       return h('li', { class: 'supp stack tight-stack' },
         h('div', { class: 'between' },
           h('p', { class: 'lead' }, [p.key, tx(p.name)].filter(Boolean).join(' · ')),
-          h('span', { class: 'chip still' }, planState(p.state))),
+          h('span', { class: 'chip still' }, planStage(p))),
         h('p', { class: 'muted small' }, [
           p.start && shortDate(p.start),
           p.end ? shortDate(p.end) : tx(p.ends_label),
