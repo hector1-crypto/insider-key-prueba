@@ -2,12 +2,13 @@
 import { h, $, t, api, getLang, setLang } from '/insider-key-prueba/js/core.js';
 import { langSwitch } from '/insider-key-prueba/js/patient/ui.js';
 import { arriving } from '/insider-key-prueba/js/welcome.js';
+import { aurora } from '/insider-key-prueba/js/aurora.js';
 
 let step = 'in', typed = '', role = '', picked = false;
 const keep = {};
 const home = () => location.replace(role === 'patient' ? '/insider-key-prueba/app.html' : '/insider-key-prueba/team.html');
 /* After a real sign-in the next page greets the person by name. */
-const enterApp = () => { arriving(); $('.gate-in')?.classList.add('leaving'); setTimeout(home, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 340); };
+const enterApp = () => { arriving(); aurora.surge(1.5); document.body.classList.add('entering'); $('.gate-in')?.classList.add('leaving'); setTimeout(home, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1150); };
 
 function secret(name, label, auto, note) {
   const input = h('input', { type: 'password', name, autocomplete: auto, required: true, value: keep[name] || '', maxlength: 200, 'aria-describedby': note ? name + '-note' : null, oninput: () => { keep[name] = input.value; } });
@@ -57,6 +58,10 @@ async function change(f) {
   if (picked) await api('PATCH', '/me', { lang: getLang() }).catch(() => {});
   enterApp();
 }
+
+/* The lights answer every letter. */
+$('#gate').addEventListener('input', () => aurora.surge(.5));
+aurora.surge(1);
 
 /* Plain fetch on purpose: api() sends a 401 back here and would reload forever. */
 const me = await fetch('/api/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
