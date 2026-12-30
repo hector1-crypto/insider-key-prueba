@@ -17,3 +17,16 @@ export const moment = pick({ morning: ['morning', 'mañana'], noon: ['midday', '
 export const MOMENTS = ['morning', 'noon', 'evening', 'night'];
 export const shortDate = d => fmtDate(d, { day: 'numeric', month: 'short' });
 export const longDate = d => fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
+
+/* When the plan ends, in the clinic's words: without its notes in parentheses, without repeating the state, and in the past once it is over. */
+export const ending = p => {
+  let s = tx(p?.ends_label).replace(/\s*\([^)]*\)/g, '').trim(); if (!s || s.toLowerCase() === planState(p.state)) return '';
+  if (p.state === 'finished') s = s.replace(/^termina\b/i, 'Terminó').replace(/^ends\b/i, 'Ended');
+  return s[0].toLowerCase() + s.slice(1);
+};
+/* What a number of sessions means when nobody has written which ones are done. */
+export const sessionsAre = (n, state) => state === 'finished' ? (n === 1 ? t('session in your plan', 'sesión de tu plan') : t('sessions in your plan', 'sesiones de tu plan')) : n === 1 ? t('planned session', 'sesión planeada') : t('planned sessions', 'sesiones planeadas');
+export const sessionsNote = (ses, state) => [
+  ses.open > 0 && (ses.open === 1 ? t('One more treatment has no number of sessions yet.', 'Otro tratamiento aún no tiene número de sesiones.') : t(`${ses.open} more treatments have no number of sessions yet.`, `Otros ${ses.open} tratamientos aún no tienen número de sesiones.`)),
+  ses.done === null && (state === 'proposed' ? t('They are scheduled once you confirm your plan.', 'Se agendan cuando confirmes tu plan.') : t('Your team will confirm which ones are done.', 'Tu equipo confirmará cuáles ya están hechas.')),
+].filter(Boolean).join(' ');

@@ -259,7 +259,7 @@ export default function me() {
       icon('down')),
     teamOpen && h('ul', { class: 'team-members rows' },
       person(tx(p.doctor), t('your physician', 'tu médico')),
-      person(tx(p.guide), 'tu Insider Guide'))
+      person(tx(p.guide), t('your Insider Guide', 'tu Insider Guide')))
   ]);
 
   const menuGroup = (heading, items) => h('section', { class: 'stack me-group' },
@@ -277,7 +277,7 @@ export default function me() {
           h('button', { type: 'button', class: 'link profile-link', onclick: openSheet(t('Personal information', 'Información personal'), personalInfoModal) },
             t('See personal information', 'Ver información personal')))),
       hasRewards && h('button', {
-        type: 'button', class: 'card rewards-hero stack text-left',
+        type: 'button', class: 'card rewards-hero light stack text-left',
         onclick: openSheet('Longevity Rewards', rewardsModal)
       },
         h('span', { class: 'between full-w' },

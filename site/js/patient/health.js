@@ -1,6 +1,6 @@
 import { h, s, t, tx, fmtDate, status, STATUS, modal, countUp } from '/insider-key-prueba/js/core.js';
 import { S, recs, diagnoses, list } from './state.js';
-import { calm, head, card, empty, icon, live, chips, num, fileLink, fold, calmly, sectionLabel } from './ui.js';
+import { calm, head, card, empty, icon, live, chips, num, fileLink, fold, calmly, sectionLabel, tens } from './ui.js';
 import { diagnosisName, studyTab, studyState, system, said, shortDate } from './words.js';
 import { fact } from './plan.js';
 
@@ -13,7 +13,7 @@ let activeTier = null, activeCat = 'all', activeFinding = -1, showAllInd = false
 const topicOf = x => (SYSTEMS.includes(x.system) ? x.system : 'other');
 const level = x => (STATUS[x.status] ? x.status : 'review');
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
-const shown = v => (typeof v === 'number' ? num(v) : said(v));
+const shown = v => (typeof v === 'number' ? num(v) : tens(said(v)));
 
 /* Extracts a leading numeric measurement when value is e.g. 10.8 or "10.8 kg (198 %)", never for qualitative words. */
 export function numericValue(v) {
@@ -31,7 +31,7 @@ export function compactReading(x) {
   const str = String(said(x.value) || '').trim();
   const m = str.match(/^([-+]?\d+(?:[.,]\d+)?)\s*([a-zA-Z/%²³µμ]+)?\s*\(.+\)$/);
   if (m) return { val: m[1], unit: x.unit ? said(x.unit) : (m[2] || '') };
-  return { val: str || '–', unit: x.unit ? said(x.unit) : '' };
+  return { val: tens(str) || '–', unit: x.unit ? said(x.unit) : '' };
 }
 
 /* Parses unambiguous single numeric range from optimal_min/max or optimal/lab_range string. */
@@ -72,6 +72,20 @@ export const goalText = x => {
   if (isNum(x.optimal_max)) return `≤ ${num(x.optimal_max)}${x.unit ? ' ' + said(x.unit) : ''}`;
   if (said(x.lab_range)) return said(x.lab_range).replace(/^[oó]ptimo\s+/i, '');
   return '';
+};
+
+/* The same text with the name of what it is: only the plan sets a goal; the rest is an optimal value or a laboratory range. */
+export const aimText = (x, goal) => {
+  const own = tx(goal?.target).split('→').at(-1).trim(), text = tens(own || goalText(x)); if (!text) return '';
+  if (!own && !/^([<>≤≥~]|\d|menos|menor|m[aá]s|mayor|less|more|under|over|up to|hasta)/i.test(text)) return text;
+  return (own ? t('goal ', 'meta ') : tx(x.optimal) || isNum(x.optimal_min) || isNum(x.optimal_max) ? t('optimal ', 'óptimo ') : t('range ', 'rango ')) + text;
+};
+
+/* The band next to that text: with a goal of the plan, the band is that goal and never the laboratory range. */
+export const aimScale = (x, goal) => {
+  if (!tx(goal?.target)) return scale(x, true);
+  const to = tx(goal.target).split('→').at(-1).replace(/\s+(al d[ií]a|by day|on day)\s+\d+.*$/i, '').trim();
+  return scale({ value: x.value, optimal: '→ ' + to.replace(/^menos de/i, '<').replace(/^m[aá]s de/i, '>').replace(/^([\d.,]+)\s*o menos$/i, '< $1') }, true);
 };
 
 function move(x) {
@@ -124,8 +138,8 @@ export function openIndicator(x) {
       h('p', { class: 'big num modal-val' }, x.value === null || x.value === undefined || x.value === '' ? '–' : shown(x.value), x.unit && h('span', { class: 'unit' }, said(x.unit))),
       STATUS[x.status] && status(x.status)),
     h('p', { class: 'muted' }, [
-      tx(x.optimal) && t('optimal ', 'óptimo ') + tx(x.optimal),
-      said(x.lab_range) && (!tx(x.optimal) ? said(x.lab_range) : t('reference ', 'referencia ') + said(x.lab_range)),
+      tx(x.optimal) && t('optimal ', 'óptimo ') + tens(tx(x.optimal)),
+      said(x.lab_range) && (!tx(x.optimal) ? tens(said(x.lab_range)) : t('reference ', 'referencia ') + tens(said(x.lab_range))),
       x.date && fmtDate(x.date)
     ].filter(Boolean).join(' · ')),
     scale(x),
@@ -194,7 +208,7 @@ function topFindings() {
 
 function biomarkerCard(x) {
   const { val, unit } = compactReading(x);
-  const rangeStr = goalText(x);
+  const rangeStr = tens(goalText(x));
   const hasOptWord = /^[oó]ptimo|optimal/i.test(rangeStr);
   const rangeLabel = rangeStr
     ? (hasOptWord ? rangeStr : (tx(x.optimal) || isNum(x.optimal_min) || isNum(x.optimal_max) || /^[<>≤≥]/.test(rangeStr) ? t('optimal ', 'óptimo ') + rangeStr : t('range ', 'rango ') + rangeStr))

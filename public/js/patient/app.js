@@ -1,7 +1,7 @@
 /* Patient portal: loads what the server allows, draws one page at a time and keeps the bottom navigation. */
 import { h, $, t, tx, api, setLang } from '/js/core.js';
 import { S, load, sees } from './state.js';
-import { keepFocus, card, langSwitch, icon } from './ui.js';
+import { keepFocus, card, langSwitch, icon, calm } from './ui.js';
 import { signOut, write, changeLanguage } from './me.js';
 import today, { firstName } from './today.js';
 import plan from './plan.js';
@@ -44,10 +44,20 @@ S.render = (still = true) => {
   document.title = t(PAGES[S.page][1], PAGES[S.page][2]) + ' · INSIDER KEY'; bottom();
   if (navKey) nav.querySelector(`[data-k="${CSS.escape(navKey)}"]`)?.focus({ preventScroll: true });
 };
+/* The page that leaves slides out towards its side of the menu while the next one arrives in pieces. */
 function turn(first) {
   const k = location.hash.slice(1), old = S.page; S.page = allowed(k) ? k : allowed('today') ? 'today' : 'me';
-  S.render(false); scrollTo(0, 0); if (!first && old !== S.page) $('h1', page)?.focus({ preventScroll: true });
+  const moved = !first && old !== S.page, draw = () => { S.render(false); scrollTo(0, 0); if (moved) $('h1', page)?.focus({ preventScroll: true }); };
+  if (!moved || calm() || document.hidden || !document.startViewTransition) return draw();
+  const order = Object.keys(PAGES); document.documentElement.dataset.way = order.indexOf(S.page) > order.indexOf(old) ? 'next' : 'back';
+  document.documentElement.style.setProperty('--from-y', scrollY + 'px');
+  const v = document.startViewTransition(draw); for (const p of [v.ready, v.finished, v.updateCallbackDone]) p.catch(() => {});
 }
+/* A soft light follows the pointer over the glass. */
+if (matchMedia('(hover: hover)').matches && !calm()) page.addEventListener('pointermove', e => {
+  const c = e.target.closest?.('.card'); if (!c) return; const r = c.getBoundingClientRect();
+  c.style.setProperty('--mx', `${e.clientX - r.x}px`); c.style.setProperty('--my', `${e.clientY - r.y}px`);
+}, { passive: true });
 
 function closed(heading, text, again) {
   nav.hidden = true; page.replaceChildren(h('div', { class: 'gate-in rise' }, h('img', { class: 'gate-logo', src: '/img/insiders.png', alt: 'INSIDERS', width: 2048, height: 581 }), card('stack', h('h1', { tabindex: '-1' }, heading), h('p', { class: 'muted' }, text), again && h('button', { type: 'button', class: 'btn', onclick: start }, t('Try again', 'Intentar otra vez')), h('button', { type: 'button', class: 'btn2', onclick: signOut }, t('Sign out', 'Cerrar sesión'))), langSwitch(l => { setLang(l); api('PATCH', '/me', { lang: l }).catch(() => {}); start(); })));

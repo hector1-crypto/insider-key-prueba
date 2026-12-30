@@ -1,8 +1,11 @@
 import { h, t, tx, bar, toast, wave, modal } from '/js/core.js';
-import { S, recs, now, sees, plan, progress, upcoming, dueToday, treatments, marked, mark, itemOf, between, dow, why, list, nameOf, send } from './state.js';
-import { card, cols, gauge, icon, link, live, chips, num, weekDaysOf, briefText, ask, area, urgent } from './ui.js';
+import { S, recs, now, sees, plan, progress, sessions, upcoming, dueToday, treatments, marked, mark, itemOf, between, dow, why, list, nameOf, send } from './state.js';
+import { card, cols, gauge, icon, link, live, chips, weekDaysOf, briefText, ask, area, urgent } from './ui.js';
+import { openIndicator, compactReading, scale, numericValue, aimText, aimScale } from './health.js';
+import { bodyTiles } from './nutrition.js';
+import { openTreatmentModal } from './plan.js';
 import { write } from './me.js';
-import { longDate, moment, visitState, planState } from './words.js';
+import { longDate, shortDate, moment, visitState, planState, ending, sessionsAre, sessionsNote } from './words.js';
 
 const hello = () => {
   const hour = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', hour: 'numeric', hourCycle: 'h23' }).format(new Date());
@@ -43,27 +46,29 @@ function path() {
     h('ol', {}, STEPS.map((x, i) => h('li', { class: i < at ? 'past' : i === at ? 'at' : null, 'aria-current': i === at ? 'step' : null }, bar(i <= at ? 1 : 0), h('span', { class: 'small' }, t(...x))))));
 }
 
-/* Wearable / sleep metrics row: rendered ONLY when real published indicators exist. */
-const WEARABLE = [
-  [/^(recuperaci[oó]n|recovery)\b/i, 'recovery', 'recuperación'],
-  [/^(sue[ñn]o|sleep|horas de sue[ñn]o)\b/i, 'sleep', 'sueño'],
-  [/\b(hrv|variabilidad)\b/i, 'hrv', 'hrv'],
-  [/\b(sue[ñn]o rem|rem sleep|rem)\b/i, 'rem sleep', 'sueño rem'],
-];
-function wearables() {
-  const inds = recs('indicator');
-  const found = WEARABLE.map(([re, en, es]) => {
-    const item = inds.find(x => x.study === 'sleep' && re.test([x.name?.en, x.name?.es, x.name].filter(Boolean).join(' ')))
-      || inds.find(x => re.test([x.name?.en, x.name?.es, x.name].filter(Boolean).join(' ')));
-    return item && [item, t(en, es)];
-  }).filter(Boolean);
-  if (!found.length) return null;
-  return h('section', { class: 'wearable-block stack' },
-    h('div', { class: 'between' }, h('p', { class: 'label' }, t('02 · your body last night', '02 · tu cuerpo anoche'))),
-    h('div', { class: 'wearable-grid' }, found.map(([x, label]) => card('tile wearable-tile',
-      h('p', { class: 'label' }, label),
-      h('p', { class: 'mid num' }, num(x.value), x.unit && h('span', { class: 'unit' }, x.unit)),
-      x.optimal && h('p', { class: 'small muted' }, tx(x.optimal))))));
+/* Four real figures under the plan: the last body measurement, or the results the team is watching, or the treatments of the plan. */
+const figure = (label, value, unit, foot, track, onclick, key) => h('button', { type: 'button', class: 'card fig', 'data-k': key, onclick }, h('span', { class: 'label' }, label), h('span', { class: 'fig-val num' + (String(value).length > 9 ? ' words' : '') }, value, unit && h('span', { class: 'unit' }, ' ' + unit)), track, h('span', { class: 'fig-foot' }, foot));
+function figures() {
+  const all = sees('health') ? recs('indicator') : [], body = bodyTiles(all, recs('goal'));
+  const block = (text, kids) => h('section', { class: 'stack figs-block' }, h('p', { class: 'label sec' }, text), h('div', { class: 'figs n' + kids.length }, kids));
+  if (body.length > 1) {
+    const last = body.map(x => x.item.date).filter(Boolean).sort().at(-1);
+    return block(t('02 · your body', '02 · tu cuerpo') + (last ? t(' · measured ', ' · medido el ') + shortDate(last) : ''), body.map(({ item, label, goal }, i) => {
+      const { val, unit } = compactReading(item);
+      return figure(label, val, unit, aimText(item, goal) || t('see detail', 'ver detalle'), aimScale(item, goal), () => openIndicator(item), 'fig' + i);
+    }));
+  }
+  const watch = all.filter(x => ['priority', 'important'].includes(x.status) && numericValue(x.value) !== null && scale(x, true)).sort((a, b) => (a.status === 'priority' ? 0 : 1) - (b.status === 'priority' ? 0 : 1)).slice(0, 4);
+  if (watch.length > 1) return block(t('02 · what your team is watching', '02 · lo que cuida tu equipo'), watch.map((x, i) => {
+    const { val, unit } = compactReading(x);
+    return figure(tx(x.name), val, unit, aimText(x) || t('see detail', 'ver detalle'), scale(x, true), () => openIndicator(x), 'fig' + i);
+  }));
+  const care = sees('plan') ? treatments().filter(x => +x.sessions).slice(0, 4) : [];
+  if (care.length) return block(t('02 · your treatments', '02 · tus tratamientos'), care.map((x, i) => {
+    const known = typeof x.done === 'number', total = +x.sessions;
+    return figure(tx(x.name), known ? `${Math.min(x.done, total)}/${total}` : String(total), '', known ? t('sessions done', 'sesiones hechas') : sessionsAre(total, plan()?.state), null, () => openTreatmentModal(x), 'fig' + i);
+  }));
+  return null;
 }
 
 export function nextVisit(stepLabel = '02') {
@@ -289,43 +294,37 @@ export default function today() {
         onclick: () => S.go('me')
       }, firstName()))));
 
-  const phIdx = currentPhaseIndex(p);
-  const phaseObj = phIdx >= 0 ? p.phases[phIdx] : null;
-  let arcSub = '';
-  if (p?.start && p.end && sees('plan')) {
-    const allDays = Math.max(1, between(p.start, p.end) + 1), curDay = between(p.start, now()) + 1;
-    if (curDay < 1) arcSub = t(`${1 - curDay} days to start`, `faltan ${1 - curDay} días`);
-    else if (allDays >= 21) arcSub = t(`week ${Math.min(Math.ceil(curDay / 7), Math.ceil(allDays / 7))} of ${Math.ceil(allDays / 7)}`, `semana ${Math.min(Math.ceil(curDay / 7), Math.ceil(allDays / 7))} de ${Math.ceil(allDays / 7)}`);
-    else arcSub = t(`day ${Math.min(curDay, allDays)} of ${allDays}`, `día ${Math.min(curDay, allDays)} de ${allDays}`);
-  } else if (go?.total) {
-    arcSub = t(`${go.done} of ${go.total} sessions`, `${go.done} de ${go.total} sesiones`);
-  } else if (p) {
-    arcSub = planState(p.state);
+  const phIdx = currentPhaseIndex(p), phaseObj = phIdx >= 0 ? p.phases[phIdx] : null, ses = sees('plan') ? sessions() : null;
+  let weekText = '';
+  if (p?.start && p.end) {
+    const allDays = Math.max(1, between(p.start, p.end) + 1), day = between(p.start, now()) + 1, all = Math.ceil(allDays / 7);
+    weekText = day < 1 ? t(`starts in ${1 - day} days`, `empieza en ${1 - day} días`) : day > allDays ? '' : t(`week ${Math.ceil(day / 7)} of ${all}`, `semana ${Math.ceil(day / 7)} de ${all}`);
   }
-
-  const phaseHeading = phIdx >= 0
-    ? t(`Phase ${phIdx + 1}`, `Fase ${phIdx + 1}`)
-    : p?.phases?.length === 1
-      ? (tx(p.phases[0].name) || t('Phase 1', 'Fase 1'))
-      : (tx(p?.name) && tx(p.name) !== 'Longevity Journey' ? tx(p.name) : (p ? planState(p.state) : ''));
-
-  const briefObjective = briefText(phaseObj?.focus || p?.objectives?.[0] || '', 130);
+  const share = ses && ses.done !== null ? Math.round(100 * ses.done / ses.total) : null;
+  const ownName = tx(phaseObj ? phaseObj.name : p?.name).replace(/^(fase|phase)\s+\S+\s*·?\s*/i, '').trim(), subtitle = /^longevity journey$/i.test(ownName) ? '' : ownName;
+  const heading = phaseObj ? t(`Phase ${phIdx + 1}`, `Fase ${phIdx + 1}`) : p ? (p.key || planState(p.state)) : '';
+  const meta = p && [planState(p.state), weekText || ending(p) || (p.end && t('until ', 'hasta el ') + shortDate(p.end))].filter(Boolean).join(' · ');
+  const aim = tx(phaseObj?.focus) || tx(p?.objectives?.[0]);
+  const ring = ses
+    ? gauge('today', share === null ? 0 : share / 100, { big: share === null ? ses.total : ses.done, unit: '', parts: { done: ses.done || 0, total: ses.total }, label: t('01 · your sessions', '01 · tus sesiones'),
+        sub: share === null ? sessionsAre(ses.total, p?.state) : t(`of ${ses.total} sessions`, `de ${ses.total} ${ses.total === 1 ? 'sesión' : 'sesiones'}`),
+        said: share === null ? `${ses.total} ${sessionsAre(ses.total, p?.state)}` : t(`${ses.done} of ${ses.total} sessions done`, `${ses.done} de ${ses.total} sesiones hechas`) })
+    : go ? gauge('today', go.value, { label: t('01 · your progress', '01 · tu avance'), sub: weekText }) : null;
 
   const main = (go || p) && sees('plan')
-    ? card('journey',
-      go
-        ? gauge('today', go.value, { label: t('01 · your progress', '01 · tu avance'), sub: arcSub })
-        : h('div', { class: 'journey-pending' }, h('p', { class: 'label' }, t('01 · your progress', '01 · tu avance')), h('p', { class: 'mid' }, planState(p.state))),
+    ? card('journey light' + (ring ? '' : ' no-ring'), ring,
       h('div', { class: 'stack journey-copy' },
-        h('p', { class: 'label' }, t('your longevity journey', 'tu longevity journey')),
-        phaseHeading && h('p', { class: 'journey-phase' }, phaseHeading),
-        phIdx >= 0 && tx(phaseObj?.name) && !/^fase\s*\d/i.test(tx(phaseObj.name)) && h('p', { class: 'muted small' }, tx(phaseObj.name)),
-        briefObjective && h('p', { class: 'journey-focus' }, briefObjective),
-        !briefObjective && go?.total && h('p', { class: 'journey-focus' }, t(`${go.done} of ${go.total} clinic sessions completed.`, `${go.done} de ${go.total} sesiones realizadas.`)),
-        h('button', { class: 'link', type: 'button', onclick: () => S.go('plan') }, t('see full plan', 'ver todo el plan'))))
+        h('p', { class: 'label' }, (ring ? '' : '01 · ') + t('your longevity journey', 'tu longevity journey')),
+        heading && h('p', { class: 'journey-phase' }, heading),
+        subtitle && h('p', { class: 'lead' }, subtitle),
+        meta && h('p', { class: 'small muted' }, meta),
+        aim && h('p', { class: 'journey-focus' }, aim),
+        share !== null && h('p', { class: 'journey-share' }, h('strong', { class: 'num' }, share + ' %'), t(' of your sessions', ' de tus sesiones')),
+        ses && sessionsNote(ses, p?.state) && h('p', { class: 'journey-share' }, sessionsNote(ses, p?.state)),
+        h('button', { class: 'btn', type: 'button', onclick: () => S.go('plan') }, t('see the whole plan', 'ver todo el plan'))))
     : path();
 
-  const bodyRow = wearables();
+  const bodyRow = figures();
   const visit = nextVisit(bodyRow ? '03' : '02');
   const dailyPlan = sees('routine') || sees('peptides') ? routine() : null;
   const fallbackLinks = !visit && !dailyPlan && card('quick', h('ul', { class: 'rows' },

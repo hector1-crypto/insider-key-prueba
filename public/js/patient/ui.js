@@ -5,6 +5,10 @@ import { onDay } from '/js/routine.js';
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PATHS = {
+  /* three plain vessels for the skincare routine */
+  vbottle: 'M9 10h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM10 10V7h4v3M10 7V4h4M7 4h3M7 15h10',
+  vdrop: 'M9 12h6a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 15 21H9a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 9 12zM9.5 12V9h5v3M10.5 9V5a1.5 1.5 0 0 1 3 0v4M12 15v3',
+  vjar: 'M6 11h12v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM5 7.5h14V11H5zM6 15h12',
   mteam: 'M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 10.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4M20 19v-1.3a3.2 3.2 0 0 0-2.4-3.1M15.5 4.3a3.2 3.2 0 0 1 0 6.1',
   mjourney: 'M4 17l5-5 3.5 3.5L20 8M15 8h5v5',
   mpay: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5zM3 10h18M7 15h3',
@@ -50,42 +54,52 @@ export const calmly = (what, more) => h('div', { class: 'quiet' }, h('img', { sr
 export const empty = (what, more) => h('div', { class: 'empty' }, h('p', {}, what), more && h('p', { class: 'muted small' }, more));
 export const tile = (value, label, unit, sub) => h('div', { class: 'card tile' }, h('p', { class: 'mid num' }, value, unit && h('span', { class: 'unit' }, unit)), h('p', { class: 'label' }, label), sub && h('p', { class: 'small muted' }, sub));
 export const cols = (...all) => { const c = all.map(x => x && [x].flat().filter(Boolean)).filter(x => x?.length); return h('div', { class: 'cols n' + c.length }, c.map(x => h('div', { class: 'stack rise' }, x))); };
-export const chips = (items, picked, pick, label, cls = '') => h('div', { class: ('chips slide ' + cls).trim(), role: 'group', 'aria-label': label }, items.map(([k, text]) => h('button', { type: 'button', class: 'chip', 'data-k': label + k, 'aria-pressed': String(k === picked), onclick: () => pick(k) }, text)));
+export const chips = (items, picked, pick, label, cls = '') => glide(h('div', { class: ('chips slide ' + cls).trim(), role: 'group', 'aria-label': label }, items.map(([k, text]) => h('button', { type: 'button', class: 'chip', 'data-k': label + k, 'aria-pressed': String(k === picked), onclick: () => pick(k) }, text))), label);
 
 /* Replaces only its own content and gives the focus back to the same control. */
 export function keepFocus(fn) { const k = document.activeElement?.dataset?.k; fn(); if (k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); }
 export function live(cls, fn) { const n = h('div', { class: cls }), up = () => keepFocus(() => n.replaceChildren(...[fn(up)].flat(Infinity).filter(Boolean))); up(); return n; }
 
-/* Subtle mint particles around the Plan arc, matching the reference design. */
-const SPARKS = [[-43, 8, 1.1, .55], [-38, -15, 1.4, .7], [-27, -30, .9, .5], [-12, -40, 1.5, .75], [4, -44, 1.1, .6], [20, -37, 1.3, .7], [31, -24, 1.0, .55], [-33, -22, .8, .4], [-18, -35, 1.0, .45], [12, -41, .9, .5]];
-
-/* Gauges fill once per visit; later renders appear already filled. */
+/* The ring of the plan. With sessions, every session is one piece of the ring; without them it is a plain line.
+   Gauges draw themselves once per visit; later renders appear already drawn. */
 const drawn = new Set();
-export function gauge(key, value, { ring, unit = '%', label, sub, sparkles, startLabel, endLabel }) {
+const at = (deg, r = 42) => { const a = deg * Math.PI / 180; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)]; };
+const arc = (a, b) => { const [x, y] = at(a), [u, v] = at(b); return `M${x.toFixed(3)} ${y.toFixed(3)}A42 42 0 ${b - a > 180 ? 1 : 0} 1 ${u.toFixed(3)} ${v.toFixed(3)}`; };
+export function gauge(key, value, { big, unit = '%', label, sub, said, parts, startLabel, endLabel }) {
   const v = Math.max(0, Math.min(1, value || 0)), first = !drawn.has(key) && !calm(); drawn.add(key);
-  const d = ring ? 'M50 5a45 45 0 110 90a45 45 0 110-90' : 'M20.302 79.698A42 42 0 1 1 79.698 79.698', id = 'g' + key;
-  const line = s('path', { d, pathLength: 100, class: 'g-on', stroke: `url(#${id})` });
-  line.style.strokeDasharray = '100 200'; line.style.strokeDashoffset = first ? 100 : 100 - v * 100; if (!v) line.style.opacity = 0;
-  const tip = !ring && v > 0 && s('g', {}, s('circle', { r: 6.4, class: 'halo' }), s('circle', { r: 3.1, class: 'tip' })), at = x => { if (!tip) return; const a = (135 + 270 * x) * Math.PI / 180; tip.setAttribute('transform', `translate(${50 + 42 * Math.cos(a)} ${50 + 42 * Math.sin(a)})`); }; at(first ? 0 : v);
-  const mint = sparkles && v > 0 && s('g', { class: 'g-mint', 'aria-hidden': 'true' }, SPARKS.filter((_, i) => i / SPARKS.length <= Math.max(.25, v)).map(([dx, dy, r, op]) => s('circle', { cx: 50 + dx, cy: 50 + dy, r, opacity: op })));
-  const n = h('span', { class: 'num' }, first ? 0 : Math.round(v * 100));
-  if (first) { const t0 = performance.now(), dur = 1200, step = now => { const p = Math.min(1, Math.max(0, now - t0) / dur), e = 1 - (1 - p) ** 3; n.textContent = Math.round(v * 100 * e); line.style.strokeDashoffset = 100 - v * 100 * e; at(v * e); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
-  return h('div', { class: (ring ? 'gauge ring' : 'gauge arc') + (sparkles ? ' plan-arc' : ''), role: 'img', 'aria-label': `${Math.round(v * 100)}% ${label || ''}` },
-    s('svg', { viewBox: ring ? '0 0 100 100' : '0 0 100 88' },
-      s('defs', {}, s('linearGradient', { id, x1: 0, y1: 1, x2: 1, y2: 0 },
-        s('stop', { offset: 0, 'stop-color': sparkles ? '#d9f3e8' : '#e9f1f2' }),
-        s('stop', { offset: 1, 'stop-color': '#ffffff' }))),
-      mint,
-      s('path', { d, class: 'g-off' }),
-      line,
-      tip,
-      !ring && startLabel && s('text', { x: 20, y: 86, 'text-anchor': 'middle', class: 'arc-end' }, startLabel),
-      !ring && endLabel && s('text', { x: 80, y: 86, 'text-anchor': 'middle', class: 'arc-end' }, endLabel)),
-    h('div', { class: 'g-in' },
-      !ring && label && h('p', { class: 'g-label' }, label),
-      h('p', { class: ring ? 'mid' : 'big' }, n, h('span', { class: 'unit' }, unit)),
-      !ring && sub && h('p', { class: 'g-sub muted' }, sub)));
+  const pieces = parts?.total > 0 && parts.total <= 40 ? parts.total : 0, step = 270 / (pieces || 1), gap = pieces > 1 ? Math.min(5.5, step * .34) : 0;
+  const lines = pieces
+    ? Array.from({ length: pieces }, (_, i) => { const d = arc(135 + i * step + gap / 2, 135 + (i + 1) * step - gap / 2), on = i < (parts.done || 0); return [s('path', { d, class: 'g-off' }), on && s('path', { d, pathLength: 1, class: 'g-on', style: `--i:${i};--n:${parts.done}` })]; })
+    : [s('path', { d: arc(135, 405), class: 'g-off' }), v > 0 && s('path', { d: arc(135, 135 + 270 * v), pathLength: 1, class: 'g-on', style: '--i:0;--n:1' })];
+  const end = pieces ? 135 + (parts.done || 0) * step - gap / 2 : 135 + 270 * v, [tx0, ty0] = at(end);
+  const shown = big ?? Math.round(v * 100), n = h('span', { class: 'num' }, shown);
+  if (first && typeof shown === 'number' && shown > 1) { const t0 = performance.now(), run = now => { const p = Math.min(1, Math.max(0, now - t0) / 1300); n.textContent = Math.round(shown * (1 - (1 - p) ** 3)); if (p < 1) requestAnimationFrame(run); }; requestAnimationFrame(run); }
+  return h('div', { class: 'gauge arc' + (first ? ' draw' : '') + (pieces > 16 ? ' fine' : ''), role: 'img', 'aria-label': said || `${shown}${unit} ${sub || label || ''}` },
+    s('svg', { viewBox: '0 0 100 88', 'aria-hidden': 'true' }, lines, v > 0 && s('g', { class: 'g-tip', transform: `translate(${tx0} ${ty0})` }, s('circle', { r: 6, class: 'halo' }), s('circle', { r: 2.9, class: 'tip' })),
+      startLabel && s('text', { x: 20, y: 86, 'text-anchor': 'middle', class: 'arc-end' }, startLabel), endLabel && s('text', { x: 80, y: 86, 'text-anchor': 'middle', class: 'arc-end' }, endLabel)),
+    h('div', { class: 'g-in', 'aria-hidden': 'true' }, label && h('p', { class: 'g-label' }, label), h('p', { class: 'big' }, n, unit && h('span', { class: 'unit' }, unit)), sub && h('p', { class: 'g-sub muted' }, sub)));
 }
+
+/* The light of the chosen option travels from the previous one: the group is drawn again, its last place is remembered here. */
+const places = new Map();
+export function glide(group, key) {
+  requestAnimationFrame(() => {
+    const on = group.querySelector('[aria-pressed=true]'); if (!on || !group.isConnected) return;
+    const b = [on.offsetLeft, on.offsetTop, on.offsetWidth, on.offsetHeight], a = places.get(key); places.set(key, b);
+    if (!a || calm() || a.join() === b.join()) return;
+    const thumb = h('i', { class: 'thumb', 'aria-hidden': 'true' }), look = getComputedStyle(on), box = ([x, y, w, hh]) => ({ transform: `translate(${x}px,${y}px)`, width: w + 'px', height: hh + 'px' });
+    thumb.style.borderRadius = look.borderRadius; thumb.style.background = look.backgroundColor; group.append(thumb); group.classList.add('gliding');
+    const done = () => { thumb.remove(); group.classList.remove('gliding'); };
+    thumb.animate([box(a), box(b)], { duration: 420, easing: 'cubic-bezier(.3,1.25,.4,1)', fill: 'both' }).finished.then(done, done);
+  });
+  return group;
+}
+
+/* Powers of ten as people write them: 2.35e3 -> 2.35 × 10³ */
+export const tens = v => String(v ?? '').replace(/(\d(?:[.,]\d+)?)e\+?(\d{1,2})\b/gi, (_, a, b) => `${a} × 10${[...b].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')}`);
+
+/* 01, 02, 03… only for the sections that a patient really has. */
+export const counter = (from = 0) => () => String(++from).padStart(2, '0');
 
 export function spark(values, w = 48, hgt = 24) {
   const v = values.filter(x => typeof x === 'number'); if (v.length < 2) return null;

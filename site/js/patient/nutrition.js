@@ -1,7 +1,7 @@
 import { h, t, tx, fmtDate, modal } from '/insider-key-prueba/js/core.js';
 import { S, recs, now, dow, list } from './state.js';
-import { head, card, empty, live, num, calmly, fold, icon, sectionLabel, weekDaysOf, briefText } from './ui.js';
-import { goalText, openIndicator, scale, compactReading } from './health.js';
+import { head, card, empty, live, num, calmly, fold, icon, sectionLabel, weekDaysOf, briefText, glide, counter } from './ui.js';
+import { aimText, aimScale, openIndicator, scale, compactReading } from './health.js';
 import { shortDate, moment } from './words.js';
 
 const plain = x => [x.name?.en, x.name?.es, typeof x.name === 'string' ? x.name : ''].filter(Boolean).join(' ').toLowerCase();
@@ -9,12 +9,24 @@ const plain = x => [x.name?.en, x.name?.es, typeof x.name === 'string' ? x.name 
 /* Up to 4 relevant body composition indicators when available in published records. */
 const BODY_SLOTS = [
   [/^(peso|weight)\b/i, ['weight', 'peso'], /peso|weight/i],
-  [/porcentaje de grasa|body fat percentage|^grasa corporal$|^body fat$/i, ['body fat', 'grasa corporal'], /grasa corporal|body fat/i],
+  [/porcentaje de grasa|body fat percentage|^grasa corporal$|^body fat$/i, ['body fat', 'grasa corporal'], /grasa corporal|porcentaje de grasa|body fat|fat percentage/i],
   [/tronco|trunk|visceral|cintura|waist/i, null, /tronco|trunk|visceral|cintura|waist/i],
   [/m[uú]scul|muscle/i, ['muscle', 'músculo'], /m[uú]scul|muscle/i],
   [/agua|water/i, ['water', 'agua'], /agua|water/i],
 ];
 
+/* A goal goes next to a measurement only when it is about that same measurement: same body part, and the
+   value it starts from ("0.94 → 0.90") is the value measured. */
+const PARTS = [/cintura|waist|\bicc\b|\bwhr\b/i, /visceral/i, /tronco|trunk/i];
+function belongs(goal, item, re) {
+  const text = [goal.text?.en, goal.text?.es, goal.text].filter(x => typeof x === 'string').join(' '), name = plain(item), part = PARTS.find(p => p.test(name));
+  if (!(part || re).test(text) || PARTS.some(p => p !== part && p.test(text) && !p.test(name))) return false;
+  const from = tx(goal.target).includes('→') ? tx(goal.target).split('→')[0].replace(',', '.').match(/\d+(?:\.\d+)?/) : null, value = Number(String(item.value).replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0]);
+  return !from || !value || Math.abs(from[0] - value) <= Math.max(.011, value * .02);
+}
+
+/* One measurement that every page reads in the same way. */
+export const bodyTiles = (all, goals) => matchBodyTiles(all.filter(x => x.study === 'body' && x.value !== null && x.value !== undefined && x.value !== ''), goals);
 function matchBodyTiles(measured, goals) {
   const used = new Set(), out = [];
   for (const [re, fixedLabel, goalRe] of BODY_SLOTS) {
@@ -22,7 +34,7 @@ function matchBodyTiles(measured, goals) {
     const item = measured.find(x => !used.has(x.id || tx(x.name)) && re.test(plain(x)));
     if (!item) continue;
     used.add(item.id || tx(item.name));
-    const g = goals.find(q => goalRe.test([q.text?.en, q.text?.es, q.text].filter(Boolean).join(' ')));
+    const g = goals.find(q => belongs(q, item, goalRe));
     const label = fixedLabel ? t(...fixedLabel) : tx(item.name).toLowerCase();
     out.push({ item, label, goal: g });
   }
@@ -55,7 +67,7 @@ function extractDailyMetrics(n) {
 
 const WORKOUT_RE = /\b(fuerza|entreno|entrenamiento|caminata|correr|p[aá]del|golf|tenis|yoga|pilates|cardio|ejercicio|bicicleta|nataci[oó]n|descanso\s+(?:activo|total)|walk|run|strength|workout|gym|training|active\s+rest)\b/i;
 
-function trainingSection(habits) {
+function trainingSection(habits, no) {
   const workouts = habits.filter(h => (Array.isArray(h.days) && h.days.length > 0) || WORKOUT_RE.test([tx(h.name), tx(h.dose)].join(' ')));
   if (!workouts.length) return null;
 
@@ -78,9 +90,9 @@ function trainingSection(habits) {
     const activeItems = byDay[pickedDay];
 
     return [
-      sectionLabel(t('04 · your weekly training', '04 · tu semana de entrenamiento')),
+      sectionLabel(`${no} · ` + t('your weekly training', 'tu semana de entrenamiento')),
       card('training-card stack',
-        h('div', { class: 'training-week', role: 'group', 'aria-label': t('Weekly training', 'Entrenamiento semanal') },
+        glide(h('div', { class: 'training-week', role: 'group', 'aria-label': t('Weekly training', 'Entrenamiento semanal') },
           shortLabels.map((lbl, idx) => {
             const dayItems = byDay[idx];
             const activity = dayItems[0] ? tx(dayItems[0].name) : t('Rest', 'Descanso');
@@ -93,7 +105,7 @@ function trainingSection(habits) {
               h('span', { class: 'train-dow' }, isToday ? `${lbl} · ${t('today', 'hoy')}` : lbl),
               h('span', { class: 'train-act' }, briefText(activity, 18)),
               dayItems.length > 0 && h('i', { class: 'train-dot', 'aria-hidden': 'true' }));
-          })),
+          })), 'training'),
         h('div', { class: 'training-detail between' },
           h('p', {},
             h('strong', {}, fullLabels[pickedDay]),
@@ -127,17 +139,15 @@ export default function nutrition() {
   /* 00. META PRINCIPAL + 4 INDICADORES CORPORALES */
   const latestBodyDate = measured.map(x => x.date).filter(Boolean).sort().at(-1);
   const remeasureNote = bodyCards.map(b => tx(b.goal?.remeasure)).find(Boolean);
-  const goalHero = (tx(n?.goal) || bodyCards.length > 0) && card('nutrition-hero stack',
+  const goalHero = (tx(n?.goal) || bodyCards.length > 0) && card('nutrition-hero light stack',
     h('div', { class: 'between hero-meta-row' },
       h('p', { class: 'label' }, [t('your goal', 'tu meta'), remeasureNote].filter(Boolean).join(' · ')),
       latestBodyDate && h('span', { class: 'muted small' }, `InBody · ${shortDate(latestBodyDate)}`)),
     tx(n?.goal) && h('h2', { class: 'nutrition-headline' }, tx(n.goal)),
     bodyCards.length > 0 && h('div', { class: 'body-grid n' + bodyCards.length }, bodyCards.map(({ item, label, goal }) => {
       const { val, unit } = compactReading(item);
-      const targetStr = tx(goal?.target)
-        ? tx(goal.target).split('→').at(-1).trim()
-        : goalText(item);
-      const track = scale(item, true, tx(goal?.target) || '');
+      const targetStr = aimText(item, goal);
+      const track = aimScale(item, goal);
       const prev = item.series?.length >= 2 ? item.series[0]?.value : null;
       const curNum = typeof item.value === 'number' ? item.value : null;
       const deltaStr = typeof prev === 'number' && typeof curNum === 'number' && prev !== curNum
@@ -150,25 +160,26 @@ export default function nutrition() {
         track || h('span', { class: 'scale-spacer' }),
         h('span', { class: 'body-foot small' },
           h('span', { class: 'muted' }, deltaStr),
-          targetStr && h('strong', {}, t('goal ', 'meta ') + targetStr)));
+          targetStr && h('strong', {}, targetStr)));
     })));
 
   /* 01. HORARIOS DE COMIDA EN TARJETAS HORIZONTALES (solo detalle de la comida seleccionada) */
   const meals = [...(n?.meals || [])].sort((a, b) => tx(a.time).localeCompare(tx(b.time)));
+  const no = counter(), mealNo = meals.length > 0 && no();
   let pickedMeal = 0;
   const mealsSection = meals.length > 0 && live('stack', up => {
     const active = meals[pickedMeal] || meals[0];
     const parts = list(active.text).flatMap(x => x.split(/\n|;\s+/)).map(x => x.trim()).filter(Boolean);
     return [
-      sectionLabel(t("01 · today's meals", '01 · tus comidas de hoy'), t('by your nutritionist', 'por tu nutriólogo')),
+      sectionLabel(`${mealNo} · ` + t("today's meals", 'tus comidas de hoy'), t('by your nutritionist', 'por tu nutriólogo')),
       card('meals-card stack',
-        h('div', { class: 'meals-strip', role: 'group', 'aria-label': t('Meals', 'Comidas') }, meals.map((m, i) => h('button', {
+        glide(h('div', { class: 'meals-strip', role: 'group', 'aria-label': t('Meals', 'Comidas') }, meals.map((m, i) => h('button', {
           type: 'button', class: 'meal-btn', 'data-k': 'meal-' + i,
           'aria-pressed': String(pickedMeal === i),
           onclick: () => { pickedMeal = i; up(); }
         },
           h('span', { class: 'meal-time num' }, tx(m.time) || `0${i + 1}`),
-          h('span', { class: 'meal-title' }, tx(m.name))))),
+          h('span', { class: 'meal-title' }, tx(m.name))))), 'meals'),
         h('div', { class: 'meal-detail stack fade', 'aria-live': 'polite' },
           h('h3', { class: 'meal-detail-title' }, tx(active.name)),
           parts.length > 1
@@ -192,6 +203,7 @@ export default function nutrition() {
     rawPrefer.length > 0 && ['prefer', t('Prefer', 'Favorecer'), t('prioritize daily', 'prioriza en tu día'), rawPrefer.map(splitFoodEntry)],
   ].filter(Boolean);
 
+  const foodNo = foodCategories.length > 0 && no();
   let pickedCat = foodCategories[0]?.[0] || 'avoid', pickedFood = 0;
   const foodMapSection = foodCategories.length > 0 && live('stack', up => {
     const curCat = foodCategories.find(([k]) => k === pickedCat) || foodCategories[0];
@@ -200,9 +212,9 @@ export default function nutrition() {
     const selectedEntry = entries[pickedFood];
 
     return [
-      sectionLabel(t('02 · your food map', '02 · tu mapa de alimentos')),
+      sectionLabel(`${foodNo} · ` + t('your food map', 'tu mapa de alimentos')),
       card('food-map-card stack',
-        h('div', { class: 'food-cats', role: 'group', 'aria-label': t('Food categories', 'Categorías de alimentos') },
+        glide(h('div', { class: 'food-cats', role: 'group', 'aria-label': t('Food categories', 'Categorías de alimentos') },
           foodCategories.map(([key, name, sub, arr], idx) => h('button', {
             type: 'button',
             class: 'food-cat-btn' + (idx === 0 ? ' is-primary' : '') + (curCat[0] === key ? ' is-selected' : ''),
@@ -213,7 +225,7 @@ export default function nutrition() {
             h('span', { class: 'food-cat-num num' }, String(arr.length)),
             h('span', { class: 'food-cat-copy' },
               h('strong', { class: 'block' }, name),
-              h('span', { class: 'muted small block' }, sub))))),
+              h('span', { class: 'muted small block' }, sub))))), 'foodcats'),
         h('div', { class: 'chips food-pills' }, entries.map((entry, idx) => h('button', {
           type: 'button', class: 'chip food-pill', 'data-k': 'fp-' + curCat[0] + '-' + idx,
           'aria-pressed': String(pickedFood === idx),
@@ -255,14 +267,14 @@ export default function nutrition() {
 
   const noteRules = list(n?.notes).flatMap(x => x.split(/\.\s+(?=[A-ZÁÉÍÓÚÑ0-9])/)).map(x => x.trim().replace(/\.$/, '')).filter(Boolean);
   const dailySection = (dailyTiles.length > 0 || noteRules.length > 0) && h('section', { class: 'stack' },
-    sectionLabel(t('03 · every day', '03 · todos los días')),
+    sectionLabel(`${no()} · ` + t('every day', 'todos los días')),
     dailyTiles.length > 0 && h('div', { class: 'daily-grid n' + dailyTiles.length }, dailyTiles),
     noteRules.length > 0 && card('rules-card stack',
       h('p', { class: 'label' }, t('guidelines from your team', 'reglas y notas de tu equipo')),
       h('div', { class: 'chips' }, noteRules.map(rule => h('span', { class: 'chip still rule-chip' }, rule)))));
 
   /* 04. ENTRENAMIENTO SEMANAL */
-  const training = trainingSection(habits);
+  const training = trainingSection(habits, no());
 
   /* 05. MEDIDAS, HÁBITOS Y RESTRICCIONES EN TARJETAS CERRADAS */
   const restHabits = habits.filter(h => !WORKOUT_RE.test([tx(h.name), tx(h.dose)].join(' ')) && !h.days?.length);

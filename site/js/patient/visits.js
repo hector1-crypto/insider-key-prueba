@@ -1,6 +1,6 @@
 import { h, t, tx, fmtDate, modal } from '/insider-key-prueba/js/core.js';
 import { S, recs, now, add, between, dow, byDate, upcoming, past, over, plan, act, list, send } from './state.js';
-import { head, card, icon, live, ask, area, calm } from './ui.js';
+import { head, card, icon, live, ask, area, calm, glide } from './ui.js';
 import { visitState, shortDate, longDate } from './words.js';
 import { currentPhaseIndex } from './today.js';
 
@@ -19,7 +19,7 @@ function celebrate(box, kind) {
     if (!on || !c.isConnected) return; const f = Math.min(3, (n - last) / 16.7), age = n - t0; last = n; g.clearRect(0, 0, W, H);
     if (kind === 'snow' && age < life - 2500 && Math.random() < .5 * f) bits.push({ x: Math.random() * W, y: -6, vx: 0, vy: .8 + Math.random() * 1.3, r: 1 + Math.random() * 2, s: Math.random() * 6 });
     if (kind === 'gold' && burst < 4 && age > burst * 380) { burst++; const x = W * (.15 + Math.random() * .7), y = H * (.15 + Math.random() * .4); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, v = .8 + Math.random() * 1.6; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 1.3, s: 0 }); } }
-    g.globalAlpha = Math.max(0, Math.min(1, (life - age) / 900)); g.fillStyle = kind === 'snow' ? '#eaf3f8' : '#8ad4ff';
+    g.globalAlpha = Math.max(0, Math.min(1, (life - age) / 900)); g.fillStyle = kind === 'snow' ? '#f1f1f1' : '#c7c7c7';
     for (const b of bits) { b.x += (b.vx + (kind === 'snow' ? Math.sin(n / 700 + b.s) * .35 : 0)) * f; b.y += b.vy * f; if (kind === 'gold') b.vy += .022 * f; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 6.283); g.fill(); }
     if (age < life) requestAnimationFrame(frame); else stop?.();
   }; requestAnimationFrame(frame);
@@ -46,6 +46,7 @@ function calendar(changed, week) {
         h('span', { class: 'block num week-day-num' }, String(+d.slice(8))),
         n > 0 && h('i', { class: 'lamp', 'aria-hidden': 'true' }));
     }));
+    glide(week, 'week');
   }
 
   const draw = () => {
@@ -178,7 +179,7 @@ function featuredNextVisit() {
   const prep = list(a.prep).flatMap(x => x.split('\n')).map(x => x.trim()).filter(Boolean);
   const can = !over(a) && ['to_confirm', 'confirmed', undefined, null, ''].includes(a.state);
 
-  return card('stack next-visit-card',
+  return card('stack next-visit-card light',
     h('div', { class: 'stack tight-stack' },
       h('p', { class: 'label' }, `02 · ${t('next visit', 'próxima visita')} · ${rel}`),
       h('h2', { class: 'next-visit-title' }, heading),
@@ -297,6 +298,6 @@ export default function visits(redraw, arg) {
         featuredNextVisit()),
       h('div', { class: 'pair' },
         compactList(upcoming(), t('03 · upcoming', '03 · próximas'), 'future', false),
-        compactList(completedAll, t('04 · completed', '04 · realizadas'), 'past', true)))
+        compactList(completedAll, (upcoming().length ? '04 · ' : '03 · ') + t('completed', 'realizadas'), 'past', true)))
   ];
 }

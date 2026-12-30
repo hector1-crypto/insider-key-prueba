@@ -29,7 +29,7 @@ function stage() {
         if (!p.spare && time > 1500) o *= step === 'out' ? .6 : Math.max(0, 1 - (time - 1500) / 600);
         if (step === 'out') { const q = clamp((now - p.leave) / 800), f = q * q * 260; x += (x - innerWidth / 2) / innerWidth * f * 4; y += (y - innerHeight / 2) / innerHeight * f * 3 - f * .3 * p.late; o *= 1 - q; }
       }
-      if (o < .01) continue; c.fillStyle = `rgba(${p.ring ? '234,243,248' : '140,194,230'},${o})`; c.fillRect(x - s, y - s, s * 2, s * 2);
+      if (o < .01) continue; c.fillStyle = `rgba(${p.ring ? '241,241,241' : '185,185,185'},${o})`; c.fillRect(x - s, y - s, s * 2, s * 2);
     }
     requestAnimationFrame(paint);
   };
@@ -41,7 +41,7 @@ function stage() {
 function gather() {
   const r = title.getBoundingClientRect(), css = getComputedStyle(title), cv = document.createElement('canvas'), c = cv.getContext('2d', { willReadFrequently: true }); if (!c || !dots.length || !r.width) return;
   cv.width = Math.ceil(r.width); cv.height = Math.ceil(r.height); c.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`; if ('letterSpacing' in c) c.letterSpacing = css.letterSpacing;
-  c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(title.textContent, cv.width / 2, cv.height / 2);
+  c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#ffffff'; c.fillText(title.textContent, cv.width / 2, cv.height / 2);
   const px = c.getImageData(0, 0, cv.width, cv.height).data, spots = []; for (let y = 0; y < cv.height; y += 2) for (let x = 0; x < cv.width; x += 2) if (px[(y * cv.width + x) * 4 + 3] > 110) spots.push([x + r.left, y + r.top]);
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
   const now = performance.now(), from = dots.start(now), use = Math.min(spots.length, Math.floor(dots.length * .88));

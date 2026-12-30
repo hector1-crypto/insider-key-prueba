@@ -24,6 +24,11 @@ export const plan = () => {
 };
 export const dueToday = x => dueOn(x, plan(), now());
 export const treatments = () => { const p = plan(); return recs('treatment').filter(x => !p || !x.plan || x.plan === p.key); };
+/* Sessions of the current plan. `done` stays null until the clinic writes how many are done. */
+export function sessions() {
+  const l = treatments(), total = l.reduce((n, x) => n + (+x.sessions || 0), 0);
+  return total ? { total, open: l.filter(x => !+x.sessions).length, done: counted(l) ? l.reduce((n, x) => n + Math.min(+x.done || 0, +x.sessions || 0), 0) : null } : null;
+}
 export function progress() {
   const list = treatments(), total = list.reduce((n, x) => n + (+x.sessions || 0), 0), done = list.reduce((n, x) => n + Math.min(+x.done || 0, +x.sessions || 0), 0);
   if (total && counted(list)) return { done, total, value: done / total };
