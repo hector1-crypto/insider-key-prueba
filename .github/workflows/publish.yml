@@ -11,7 +11,7 @@ concurrency:
   group: publish
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     environment:
       name: github-pages
       url: ${{ steps.page.outputs.page_url }}
