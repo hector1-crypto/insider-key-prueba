@@ -1,9 +1,11 @@
 /* Names of the clinic's fixed values, English first. */
-import { t, tx, fmtDate, getLang } from '/js/core.js';
+import { t, tx, fmtDate, getLang, today } from '/js/core.js';
 const pick = map => k => (map[k] ? t(...map[k]) : tx(k));
 export const diagnosisName = pick({ basic: ['Basic Diagnosis', 'Diagnóstico Básico'], origin: ['Origin Diagnosis', 'Diagnóstico Origen'], origin_gastro: ['Origin Gastro Diagnosis', 'Diagnóstico Origen Gastro'], super_human: ['Super Human Diagnosis', 'Diagnóstico Super Human'] });
 export const areaName = pick({ aesthetic: ['aesthetic medicine', 'medicina estética'], regenerative: ['regenerative & functional', 'regenerativa y funcional'], dermocosmetic: ['dermocosmetic', 'cosmeatría'], biohacking: ['biohacking', 'biohacking'], other: ['other care', 'otros cuidados'] });
 export const planState = pick({ proposed: ['proposed', 'propuesto'], active: ['in progress', 'en curso'], paused: ['paused', 'en pausa'], closing: ['last stretch', 'último tramo'], finished: ['finished', 'terminado'] });
+/* A plan that is already set but has not reached its first day. */
+export const planStage = p => (p?.state === 'active' && p.start > today() ? t('about to start', 'por empezar') : planState(p?.state));
 export const system = pick({ hormonal: ['hormones', 'hormonas'], thyroid: ['thyroid', 'tiroides'], metabolic: ['metabolism', 'metabolismo'], inflammation: ['inflammation', 'inflamación'], nutrients: ['nutrients', 'nutrientes'], liver: ['liver', 'hígado'], lipids: ['lipids', 'lípidos'], blood: ['blood', 'sangre'], body: ['body', 'cuerpo'], skin: ['skin', 'piel'], age: ['age', 'edad'], other: ['general', 'general'] });
 export const studyTab = pick({ labs: ['Labs', 'Laboratorio'], gut: ['Gut', 'Intestino'], body: ['Body', 'Cuerpo'], skin: ['Skin', 'Piel'], epigenetic: ['Epigenetic', 'Epigenético'], age: ['Biological age', 'Edad biológica'] });
 export const studyState = pick({ requested: ['requested', 'solicitado'], waiting: ['on its way', 'en camino'], received: ['received', 'recibido'], reviewed: ['reviewed by your team', 'revisado por tu equipo'] });

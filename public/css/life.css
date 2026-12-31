@@ -1,0 +1,92 @@
+/* Life: the color of the patient portal. Loaded last. It only paints: sizes, order and words live in the other files.
+   Each section has northern lights of its own color; blue and green say "well", coral says "look at this". */
+@property --acc{syntax:"<color>";inherits:true;initial-value:#7cc4ff}
+@property --acc2{syntax:"<color>";inherits:true;initial-value:#4a86d8}
+html:has(#page,#gate){--bg0:#05080e;--bg1:#080d16;--bg2:#0d1522;--ink2:#c3ccd8;--label-ink:#a9b6c6;--light:#fff;--onlight:#0b1320;--edge:rgba(160,190,225,.16);--line:rgba(160,190,225,.13);--soft:rgba(150,185,230,.08);--glass:rgba(22,30,44,.72);--selected:rgba(150,190,240,.17);--shadow:inset 0 1px 0 rgba(200,222,255,.08),0 22px 44px -30px #000;
+  --well:#6fd6c3;--mid:#8ebcff;--care:#ffc07a;--now:#ff8a78}
+body:has(#page,#gate){--acc:#7cc4ff;--acc2:#4a86d8;--onpick:#0a111c;transition:--acc .8s ease,--acc2 .8s ease}
+body[data-tone=plan]:has(#page){--acc:#d3a6ff;--acc2:#f08fa6}
+body[data-tone=health]:has(#page){--acc:#67e0c8;--acc2:#3fa7cf}
+body[data-tone=nutrition]:has(#page){--acc:#f3cf78;--acc2:#9fc46a}
+body[data-tone=visits]:has(#page){--acc:#ffb093;--acc2:#8c9be8}
+body[data-tone=me]:has(#page){--acc:#b9b0ff;--acc2:#7c8cf0}
+
+/* northern lights: js/aurora.js draws them; without it a still glow of the same colors stays */
+html:has(#page,#gate)::before{content:none}
+body:has(#page,#gate)::before{content:"";position:fixed;z-index:-1;inset:0 0 auto;left:0;right:0;top:0;width:auto;height:min(64vh,620px);border-radius:0;box-shadow:none;opacity:1;animation:none;background:radial-gradient(90% 80% at 78% 0,color-mix(in srgb,var(--acc2) 42%,transparent),transparent 72%),radial-gradient(70% 60% at 8% 6%,color-mix(in srgb,var(--acc) 24%,transparent),transparent 74%)}
+body.has-aurora:has(#page,#gate)::before{content:none}
+body:has(#page)::after{content:"";position:fixed;z-index:-1;inset:auto 0 0;left:0;right:0;bottom:0;width:auto;height:46vh;border-radius:0;animation:none;background:radial-gradient(80% 90% at 30% 110%,color-mix(in srgb,var(--acc2) 20%,transparent),transparent 74%)}
+.aurora{position:fixed;z-index:-1;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;pointer-events:none;-webkit-mask:linear-gradient(#000 40%,rgba(0,0,0,.25) 82%);mask:linear-gradient(#000 40%,rgba(0,0,0,.25) 82%)}
+.has-aurora .aurora{opacity:.52}body:has(#gate) .aurora{opacity:.95;-webkit-mask:none;mask:none}
+.aurora-veil{position:fixed;z-index:80;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;mix-blend-mode:screen;view-transition-name:veil}.aurora-veil[hidden]{display:none}
+.aurora-veil.go{animation:veil 1.2s ease-out both}@keyframes veil{0%{opacity:0}22%{opacity:.85}100%{opacity:0}}
+::view-transition-old(veil){display:none}::view-transition-new(veil){animation:none}
+body .hello{background:var(--bg0)}body .hello .aurora-in{opacity:.9}
+body .card.light{isolation:isolate}body .card.light>.aurora-in{position:absolute;z-index:-1;inset:0;width:100%;height:100%;margin:0;border-radius:inherit;opacity:.66;pointer-events:none}
+body:has(#gate) .gate-in{transition:opacity .7s ease,transform .9s var(--in),filter .7s}body.entering .aurora{opacity:1}
+.head p.label{color:#eef4fb}.head h1{text-shadow:0 2px 26px rgba(4,8,16,.5)}
+
+/* dark cards, each with a breath of its section */
+body .card:not(.card .card,dialog .card){background:linear-gradient(158deg,color-mix(in srgb,var(--acc) 13%,transparent),transparent 56%),var(--glass)}
+body dialog{background:linear-gradient(170deg,color-mix(in srgb,var(--acc) 15%,#141b2b),#0d131e 46%);border-color:var(--edge)}
+.label,.g-label{color:var(--label-ink)}.sec-head .label,p.label.sec{color:color-mix(in srgb,var(--acc) 62%,#fff)}
+
+/* the main card is a window to the lights */
+.light{--ink:#fff;--ink2:#e6edf5;--label-ink:#eaf1f8;--line:rgba(255,255,255,.2);--edge:rgba(255,255,255,.34);--soft:rgba(7,13,24,.46);--glass:rgba(7,13,24,.4);--light:#fff;--onlight:#0b1320;--track:rgba(255,255,255,.3);--selected:rgba(255,255,255,.16)}
+body .card.light:not(.card .card,dialog .card){color:#fff;border-color:rgba(255,255,255,.18);background:linear-gradient(180deg,rgba(6,14,30,.2),rgba(6,12,24,.4)),#060b16;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 34px 70px -36px color-mix(in srgb,var(--acc2) 70%,#000)}
+.light :is(.big,.journey-phase,.journey-focus,.g-sub,.hero-summary,.nutrition-headline,.next-visit-title){text-shadow:0 1px 18px rgba(4,8,16,.6)}
+.light .g-on{filter:drop-shadow(0 0 5px rgba(255,255,255,.75))}
+.light .bar,.light .scale{background:rgba(255,255,255,.26)}.light :is(button,summary):focus-visible{outline-color:#fff;box-shadow:0 0 0 2px #0b1320}
+.light .body-tile,.light .how-body{border-color:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+/* chosen options wear the color; the white button stays for the one action */
+body :is(.chip[aria-pressed=true],.subject-pill[aria-expanded=true],.meal-btn[aria-pressed=true],.week-strip [aria-pressed=true],.train-day[aria-pressed=true],.phase-pill[aria-pressed=true],.food-cat-btn.is-selected){background:linear-gradient(110deg,color-mix(in srgb,var(--acc) 78%,#fff),var(--acc));color:var(--onpick);--ink2:var(--onpick)}
+.tile-on::before{background:var(--acc)}.days [aria-pressed=true]{color:var(--onpick)}
+.nav [aria-current] .ico{color:var(--acc)}#nav{background:rgba(12,18,29,.86)}
+#nav .pill{background:color-mix(in srgb,var(--acc) 20%,transparent)}
+
+/* figures and progress */
+body .bar i,body .dots .on,.pep-bar i.on,.rewards-track i{background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.zone,.light .zone{background:linear-gradient(90deg,var(--mid),#a9dcff)}
+.here,.light .here{border:2.5px solid #fff;background:#0b1320;box-shadow:0 0 0 3px rgba(5,8,14,.75),0 0 14px rgba(255,255,255,.55)}
+.week-cell i.on{background:var(--acc)}.week-cell.is-today i.on{background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 45%,transparent)}
+.week-days-head .is-today,.routine-count,.area-idx,.skin-step{color:var(--acc)}
+.tick[aria-pressed=true] .round{background:var(--acc);color:#0a111c}
+.pips i,.visit-dot::before,.pill-dot,.train-dot,.prep li::before{background:var(--acc)}.days [aria-pressed=true] .pips i,[aria-pressed=true]>:is(.pill-dot,.train-dot){background:var(--onpick)}
+.skin-thumb{background:radial-gradient(90px 70px at 50% 42%,color-mix(in srgb,var(--acc) 34%,transparent),transparent),var(--soft)}
+.me-card .line>.ico:first-child,.line>.ico:first-child{color:var(--acc)}
+.profile-avatar{background:linear-gradient(140deg,color-mix(in srgb,var(--acc) 55%,#141b2b),color-mix(in srgb,var(--acc2) 45%,#0d131e))}
+.levels .on{border-color:var(--acc)}.chat .mine{background:color-mix(in srgb,var(--acc) 26%,transparent)}
+.curve path{stroke:var(--acc)}
+
+/* areas of the plan: one color each */
+.area-card:nth-child(1){--acc:#8ec8ff;--acc2:#4f8fe0}.area-card:nth-child(2){--acc:#7fe0c4;--acc2:#3fae9c}.area-card:nth-child(3){--acc:#ffc48a;--acc2:#e98a6a}.area-card:nth-child(4){--acc:#e2a8ff;--acc2:#a06ae0}
+.pep-card:nth-child(3n+1){--acc:#d3a6ff;--acc2:#8f7bea}.pep-card:nth-child(3n+2){--acc:#8ec8ff;--acc2:#4f8fe0}.pep-card:nth-child(3n){--acc:#ffb093;--acc2:#e06f86}
+.fig0{--acc:#8ec8ff}.fig1{--acc:#ffc48a}.fig2{--acc:#7fe0c4}.fig3{--acc:#d3a6ff}
+
+/* results: the word and the shape stay, the color helps */
+.priority{--tone:var(--now)}.important{--tone:var(--care)}.improve{--tone:var(--mid)}.optimal{--tone:var(--well)}
+.ind-tier{color:var(--tone,var(--ink2))}.ind-tier::before{color:var(--tone,currentColor)}
+.priority>.ind-tier::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--now) 30%,transparent)}
+body .card.ind:is(.priority,.important,.improve,.optimal):not(.card .card,dialog .card){background:linear-gradient(158deg,color-mix(in srgb,var(--tone) 17%,transparent),transparent 58%),var(--glass)}
+.ind .here{border-color:var(--tone,#fff);background:#fff}
+.dial{background:rgba(8,14,24,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.dial circle+circle,.priority .dial circle+circle{stroke:var(--tone);stroke-width:4;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--tone) 70%,transparent))}
+.priority .dial{background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--now) 46%,#141a27),#141a27 78%);color:#fff;border-color:color-mix(in srgb,var(--now) 50%,transparent);box-shadow:0 0 54px color-mix(in srgb,var(--now) 34%,transparent)}
+.index{color:var(--acc)}[aria-expanded=true]>.index{color:inherit}
+.dot-state.done{color:var(--well)}.dot-state.active{color:var(--care)}
+
+/* words over a picture: a soft shade behind them, never a box */
+.light .gauge::before{content:"";position:absolute;inset:4% 6% 2%;border-radius:50%;background:radial-gradient(closest-side,rgba(6,12,24,.74),rgba(6,12,24,.6) 62%,transparent);pointer-events:none}
+.light .gauge>*{position:relative}.light .gauge .g-in{position:absolute}
+.journey-copy{position:relative;isolation:isolate}.journey-copy::before{content:"";position:absolute;z-index:-1;inset:-40px -34px;background:radial-gradient(closest-side,rgba(6,12,24,.72),rgba(6,12,24,.54) 58%,transparent)}
+.count .label,.day-summary,.sec-head .label,.me-group-title{color:#eef4fb;text-shadow:0 1px 10px rgba(5,8,14,.95),0 0 3px rgba(5,8,14,.7)}
+.light :is(.hero-summary,.label,.g-label,.hero-stats dd,.nutrition-headline,.journey-copy p),.head :is(p,h1){text-shadow:0 1px 10px rgba(4,8,16,.85),0 0 2px rgba(4,8,16,.5)}
+.plan-hero>:is(.hero-summary,.hero-stats){background:radial-gradient(closest-side,rgba(6,12,24,.55),transparent);padding:4px 40px;margin:-4px 0}
+body .week-strip button:not([aria-pressed=true]),.subject-pill:not([aria-expanded=true]){background:rgba(16,24,38,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+
+/* words that ran over each other */
+.subject-pill{white-space:normal!important}.subject-text{line-height:1.25}.ind-foot>span:first-child{flex:none}
+@media(min-width:720px) and (max-width:959px){#nav a{min-width:78px}}
+@media(min-width:960px){#nav{background:rgba(6,10,17,.5)}}
+@media(prefers-reduced-transparency:reduce){html:has(#page,#gate){--glass:#141b2b}}
+@media(prefers-contrast:more){.light{--soft:#0b1320}}

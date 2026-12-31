@@ -25,7 +25,10 @@ for (const f of readdirSync(join(root, 'server')).filter(f => f.endsWith('.mjs')
 }
 for (const f of ['sqlite.mjs', 'node.mjs', 'boot.js', 'demo.css']) cpSync(join(root, 'demo', f), join(out, 'demo', f));
 
-if (vaults) for (const f of readdirSync(join(root, 'private/vault'))) {
+/* macOS leaves copies such as "name 2.bin" next to the real files: those are never published. */
+const copy = f => / \d+\.\w+$/.test(f);
+for (const f of walk(out).filter(copy)) rmSync(f);
+if (vaults) for (const f of readdirSync(join(root, 'private/vault')).filter(f => !copy(f))) {
   const b = readFileSync(join(root, 'private/vault', f)); if (!/^[0-9a-f]{32}\.bin$/.test(f) || b.subarray(0, 4).toString() !== 'IKV2' || (b.length - 32) % 65536) throw new Error('Not an encrypted package: ' + f);
   mkdirSync(join(out, 'vault'), { recursive: true }); writeFileSync(join(out, 'vault', f), b);
 }

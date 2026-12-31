@@ -10,6 +10,7 @@ import nutrition from './nutrition.js';
 import visits from './visits.js';
 import me from './me.js';
 import { hello } from '/js/welcome.js';
+import { aurora } from '/js/aurora.js';
 
 const PAGES = { today: [today, 'Today', 'Hoy'], plan: [plan, 'Plan', 'Plan'], health: [health, 'Health', 'Salud'], nutrition: [nutrition, 'Nutrition', 'Nutrición'], visits: [visits, 'Visits', 'Citas'], me: [me, 'Me', 'Yo'] };
 const page = $('#page'), nav = $('#nav');
@@ -37,7 +38,7 @@ function bottom() {
 }
 /* still = the same page with new data: no entrance animation and the focus stays. */
 S.render = (still = true) => {
-  const arg = S.arg; S.arg = null; page.classList.toggle('still', still); page.dataset.page = document.body.dataset.tone = S.page;
+  const arg = S.arg; S.arg = null; page.classList.toggle('still', still); page.dataset.page = document.body.dataset.tone = S.page; aurora.tone(S.page);
   const kids = () => [S.page !== 'me' && h('button', { type: 'button', class: 'who', 'data-k': 'who', 'aria-label': firstName() + ' · ' + t('open my profile', 'abrir mi perfil'), onclick: () => S.go('me') }, h('span', { 'aria-hidden': 'true' }, firstName()[0]?.toUpperCase())), ...PAGES[S.page][0](S.render, arg)];
   const y = scrollY; keepFocus(() => page.replaceChildren(...kids().filter(Boolean))); if (still) scrollTo(0, y);
   const navKey = document.activeElement?.closest('#nav') && document.activeElement.dataset.k;
@@ -48,6 +49,7 @@ S.render = (still = true) => {
 function turn(first) {
   const k = location.hash.slice(1), old = S.page; S.page = allowed(k) ? k : allowed('today') ? 'today' : 'me';
   const moved = !first && old !== S.page, draw = () => { S.render(false); scrollTo(0, 0); if (moved) $('h1', page)?.focus({ preventScroll: true }); };
+  if (moved) aurora.veil(Object.keys(PAGES).indexOf(S.page) < Object.keys(PAGES).indexOf(old));
   if (!moved || calm() || document.hidden || !document.startViewTransition) return draw();
   const order = Object.keys(PAGES); document.documentElement.dataset.way = order.indexOf(S.page) > order.indexOf(old) ? 'next' : 'back';
   document.documentElement.style.setProperty('--from-y', scrollY + 'px');
@@ -64,6 +66,7 @@ function closed(heading, text, again) {
   page.classList.add('gate');
 }
 
+aurora.surge(1);
 async function start() {
   try {
     S.me = await api('GET', '/me');
@@ -71,7 +74,7 @@ async function start() {
     if (S.me.role !== 'patient') return location.replace('/team');
     if (S.me.lang) setLang(S.me.lang);
     hello.name(S.me.name, t('to your Longevity Journey', 'a tu Longevity Journey')); await load(); read = Date.now(); hello.name(firstName(), t('to your Longevity Journey', 'a tu Longevity Journey'), true);
-    await hello.open(); page.classList.remove('gate'); turn(true);
+    await hello.open(); aurora.surge(1); page.classList.remove('gate'); turn(true);
   } catch (e) {
     if (e.status === 401) return;
     if (e.code === 'must_change') return location.replace('/');
